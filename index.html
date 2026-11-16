@@ -6,12 +6,23 @@
 <meta name="theme-color" content="#FFFBF5">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
-<title>📚 书阁 v8.15.5</title>
+<title>📚 书阁 v8.15.6</title>
 <link rel="icon" href="data:,">
 <!-- v8.15.5：书目在 HTML 解析阶段就开始下载，不再等 body 末尾的脚本执行到才发起，
-     省掉一个 RTT（实测 notes.json 的 TTFB 约 400ms）。crossorigin 必须与 fetch 同源模式一致，
-     否则会下载两次。 -->
-<link rel="preload" href="notes.json" as="fetch" crossorigin="anonymous">
+     省掉一个 RTT（实测 notes.json 的 TTFB 约 400ms）。
+     v8.15.6：这里从 <link rel="preload" as="fetch"> 改成内联预热。
+     原因是 Chrome 的 preload 匹配要求 credentials / mode 与后续 fetch 完全一致，
+     同源 fetch（mode 是 same-origin）跟 preload 的 no-cors/cors 天然对不上，
+     加不加 crossorigin 都会下发两次，并打一条 "is not used because the request
+     credentials mode does not match" 警告。预热一次、Promise 挂在 window 上复用，
+     请求数稳定为 1。 -->
+<script>
+window.__notesJson = fetch('notes.json').then(function (r) {
+  return r.ok ? r.text() : Promise.reject(new Error('HTTP ' + r.status));
+});
+/* 失败也不能变成未捕获拒绝，真正的报错留给 loadBuiltInNotes 去展示 */
+window.__notesJson.catch(function () {});
+</script>
 <style>
 /* ========== Design System ========== */
 :root {
@@ -948,7 +959,13 @@ html, body {
 /* ========== v8.9.2 首页头图（hero） ========== */
 /* 首页启用 hero 时隐藏上方品牌顶栏，避免两行品牌（笔记/上传/我的 tab 保持原样） */
 .sidebar.hero-mode .sidebar-header { display: none; }
-.hero { position: relative; height: 200px; flex-shrink: 0; overflow: hidden; }   /* v8.9.9：208→200，配合删掉提示行把正文整体上移 */
+/* v8.15.6：底纹从「无」改成暖色布面渐变。头图是外链资源，弱网/被拦时请求会失败，
+   以前失败就是一块纯白，看起来像页面坏了；有底纹后最差也只是「没有照片的封面」。 */
+.hero {
+  position: relative; height: 200px; flex-shrink: 0; overflow: hidden;   /* v8.9.9：208→200，配合删掉提示行把正文整体上移 */
+  background: linear-gradient(135deg, #EFE6D8 0%, #DFD2BE 42%, #CBBA9F 100%);
+}
+[data-theme="dark"] .hero { background: linear-gradient(135deg, #3A342C 0%, #2E2922 50%, #221E19 100%); }
 .hero-img { width: 100%; height: 100%; object-fit: cover; object-position: center 40%; display: block; }
 .hero-veil {
   position: absolute; inset: 0;
@@ -1565,7 +1582,7 @@ html, body {
       <h1>
         <span class="hero-avatar" id="brandAvatar">📚</span>
         <span class="hero-name" id="brandName">书阁</span>
-        <span class="hero-version">v8.15.5</span>
+        <span class="hero-version">v8.15.6</span>
       </h1>
       <button class="icon-btn" id="searchBtn" title="搜索笔记" aria-label="搜索笔记"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#ico-search"/></svg></button>
     </div>
@@ -1585,13 +1602,13 @@ html, body {
       <div class="tab-panel active" id="tabReview">
         <!-- v8.9.2 首页头图：换 B 版只改下面这一个文件名（assets/shuge-header-b.jpg） -->
         <div class="hero">
-          <img class="hero-img" src="assets/shuge-header-a.jpg" alt="" draggable="false">
+          <img class="hero-img" src="assets/shuge-header-a.webp" alt="" draggable="false">
           <div class="hero-veil"></div>
           <div class="hero-topbar">
             <div class="hero-brand">
               <span class="hero-avatar" id="heroAvatar">📚</span>
               <span class="hero-name" id="heroName">书阁</span>
-              <span class="hero-version">v8.15.5</span>
+              <span class="hero-version">v8.15.6</span>
             </div>
             <button class="icon-btn hero-search" id="heroSearchBtn" title="搜索笔记" aria-label="搜索笔记"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#ico-search"/></svg></button>
           </div>
@@ -1729,11 +1746,11 @@ html, body {
               </li>
               <li class="profile-setting-item">
                 <span class="setting-label"><svg class="setting-ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#ico-about"/></svg>关于</span>
-                <span class="setting-value">v8.15.5</span>
+                <span class="setting-value">v8.15.6</span>
               </li>
             </ul>
             <div class="profile-about">
-              <div class="about-version">📚 书阁 v8.15.5</div>
+              <div class="about-version">📚 书阁 v8.15.6</div>
               <div class="about-desc">一款简洁优雅的读书笔记浏览与管理工具。<br>支持 HTML 笔记预览、上传管理、分类筛选、搜索历史、暗色模式等功能。</div>
             </div>
           </div>
@@ -2613,9 +2630,9 @@ html, body {
    * =================================================================== */
   async function loadBuiltInNotes() {
     try {
-      const resp=await fetch('notes.json');
-      if(!resp.ok) throw new Error(`HTTP ${resp.status}`);
-      const data=await resp.json();
+      /* v8.15.6：复用 head 里预热好的那次请求，不再自己发第二次 */
+      const resp = await (window.__notesJson || fetch('notes.json'));
+      const data = JSON.parse(typeof resp === 'string' ? resp : await resp.text());
       if(!Array.isArray(data)) throw new Error('数据格式错误');
       const edits = loadEdits();
       const delSet = new Set(edits._del);
@@ -3292,12 +3309,22 @@ html, body {
    *  自定义图上传后先用 canvas 压到 1200 宽、jpeg 0.82 再存 localStorage，
    *  否则手机相册一张 5MB 原图会直接撞满配额。
    * =================================================================== */
+  /* v8.15.6：头图换成 WebP —— 同一张图 JPG 是 167KB，WebP 只要 32KB（1/5）。
+     5 张全量从 782KB 降到 200KB，弱网下加载失败的概率大幅下降。
+     旧内核（旧版微信 WebView）解不出 WebP 时，onerror 会回落到下面这张同名 JPG 表。 */
   const HERO_PRESETS = {
-    a: 'assets/shuge-header-a.jpg',   // 书堆 + 枝叶
-    b: 'assets/shuge-header-b.jpg',   // 窗台 + 晨光
-    c: 'assets/shuge-header-c.jpg',   // 书桌 + 眼镜 + 干花
-    d: 'assets/shuge-header-d.jpg',   // 书架 + 藤蔓
-    e: 'assets/shuge-header-e.jpg',   // 毛毯 + 热茶
+    a: 'assets/shuge-header-a.webp',   // 书堆 + 枝叶
+    b: 'assets/shuge-header-b.webp',   // 窗台 + 晨光
+    c: 'assets/shuge-header-c.webp',   // 书桌 + 眼镜 + 干花
+    d: 'assets/shuge-header-d.webp',   // 书架 + 藤蔓
+    e: 'assets/shuge-header-e.webp',   // 毛毯 + 热茶
+  };
+  const HERO_JPG = {
+    a: 'assets/shuge-header-a.jpg',
+    b: 'assets/shuge-header-b.jpg',
+    c: 'assets/shuge-header-c.jpg',
+    d: 'assets/shuge-header-d.jpg',
+    e: 'assets/shuge-header-e.jpg',
   };
   const HERO_KEYS = ['a', 'b', 'c', 'd', 'e'];
   const HERO_LABEL = { a: '书堆', b: '窗台', c: '书桌', d: '书架', e: '毯子' };
@@ -3321,7 +3348,33 @@ html, body {
   /* 写到首页那张 <img>，同时把海报的图片缓存作废（否则分享图还用着旧头图） */
   function applyHeroImage() {
     const img = document.querySelector('.hero-img');
-    if (img) img.src = getHeroHome();
+    if (img) {
+      /* v8.15.6：头图现在有三道兜底，任何一道挂掉都不再留白块——
+         ① 自定义头图是存在 localStorage 里的 dataURL，可能被系统清理策略截断，
+            或写到一半失败。这种值在加载时不会报错，只会静默空白：首页是一块黑/白，
+            设置页的缩略图（background-image）也一起空。这里清掉坏值重来一遍。
+         ② 旧内核解不出 WebP，回落同名 JPG。
+         ③ 连 JPG 都拿不到（弱网、请求被拦），隐藏 img，露出 .hero 自己的暖色底纹。 */
+      let raw = getHeroRaw(HERO_KEY_HOME);
+      if (raw === 'follow') raw = '';                 // 首页不可能是 follow，防御一下
+      const isCustom = !!(raw && !HERO_PRESETS[raw]);
+      const key = isCustom ? 'a' : (raw || 'a');
+      let triedJpg = false;
+
+      img.style.display = '';
+      img.onerror = function () {
+        if (isCustom) {
+          setHeroRaw(HERO_KEY_HOME, '');
+          renderHeroPickers();          // 缩略图里那张坏的自定义图也一起清掉
+          applyHeroImage();             // 重新走一遍，这次走预设 A
+          return;
+        }
+        if (!triedJpg) { triedJpg = true; this.src = HERO_JPG[key]; return; }
+        this.onerror = null;
+        this.style.display = 'none';
+      };
+      img.src = isCustom ? raw : HERO_PRESETS[key];
+    }
     _heroImgPromise = null;
   }
 
