@@ -6,8 +6,12 @@
 <meta name="theme-color" content="#FFFBF5">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
-<title>📚 书阁 v8.15.4</title>
+<title>📚 书阁 v8.15.5</title>
 <link rel="icon" href="data:,">
+<!-- v8.15.5：书目在 HTML 解析阶段就开始下载，不再等 body 末尾的脚本执行到才发起，
+     省掉一个 RTT（实测 notes.json 的 TTFB 约 400ms）。crossorigin 必须与 fetch 同源模式一致，
+     否则会下载两次。 -->
+<link rel="preload" href="notes.json" as="fetch" crossorigin="anonymous">
 <style>
 /* ========== Design System ========== */
 :root {
@@ -1561,7 +1565,7 @@ html, body {
       <h1>
         <span class="hero-avatar" id="brandAvatar">📚</span>
         <span class="hero-name" id="brandName">书阁</span>
-        <span class="hero-version">v8.15.4</span>
+        <span class="hero-version">v8.15.5</span>
       </h1>
       <button class="icon-btn" id="searchBtn" title="搜索笔记" aria-label="搜索笔记"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#ico-search"/></svg></button>
     </div>
@@ -1587,7 +1591,7 @@ html, body {
             <div class="hero-brand">
               <span class="hero-avatar" id="heroAvatar">📚</span>
               <span class="hero-name" id="heroName">书阁</span>
-              <span class="hero-version">v8.15.4</span>
+              <span class="hero-version">v8.15.5</span>
             </div>
             <button class="icon-btn hero-search" id="heroSearchBtn" title="搜索笔记" aria-label="搜索笔记"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#ico-search"/></svg></button>
           </div>
@@ -1725,11 +1729,11 @@ html, body {
               </li>
               <li class="profile-setting-item">
                 <span class="setting-label"><svg class="setting-ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#ico-about"/></svg>关于</span>
-                <span class="setting-value">v8.15.4</span>
+                <span class="setting-value">v8.15.5</span>
               </li>
             </ul>
             <div class="profile-about">
-              <div class="about-version">📚 书阁 v8.15.4</div>
+              <div class="about-version">📚 书阁 v8.15.5</div>
               <div class="about-desc">一款简洁优雅的读书笔记浏览与管理工具。<br>支持 HTML 笔记预览、上传管理、分类筛选、搜索历史、暗色模式等功能。</div>
             </div>
           </div>
@@ -2661,9 +2665,17 @@ html, body {
 
   async function loadAllNotes() {
     noteList.innerHTML='<div class="loading-spinner"><div class="spinner"></div>加载笔记中…</div>';
-    await DB.open(); await loadBuiltInNotes(); await loadHighlights(); mergeNotes();
+    /* v8.15.5 首屏提速：原来是 DB.open → notes.json → highlights.json 三个 await 串行，
+       慢网下要排满三个 RTT（实测 notes.json 3KB 却花了 848ms）。改成并行：
+       书架只等「IndexedDB + 书目」，highlights 只服务今日回顾和分享图，不再挡首屏。
+       loadHighlights 内部自带 try/catch，永不 reject，所以并行不会产生未捕获异常。 */
+    const pHl = loadHighlights();
+    await Promise.all([DB.open(), loadBuiltInNotes()]);
+    mergeNotes();
     renderShelf();
-    renderReview();            // v8.9 每日回顾（首页）
+    populateUploadCategories();
+    await pHl;
+    renderReview();            // v8.9 每日回顾（首页），依赖 highlights，放在书架之后
     populateUploadCategories();
   }
 
