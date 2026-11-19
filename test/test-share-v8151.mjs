@@ -28,7 +28,7 @@ import path from 'node:path';
 
 const BASE = process.env.BASE || 'http://127.0.0.1:8899/index.html';
 // v8.15.3：当前展示版本号（升版时只改这一处）
-const APP_VERSION = 'v8.15.6';
+const APP_VERSION = 'v8.15.7';
 const CHROME = '/Users/xuezhiyong/.cache/puppeteer/chrome/mac_arm-149.0.7827.22/chrome-mac-arm64/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing';
 const SHOTS = path.resolve('shots');
 const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -192,6 +192,22 @@ const VIEWPORT_MOBILE = { width: 390, height: 844, deviceScaleFactor: 2, isMobil
 const mp = await newPage(VIEWPORT_MOBILE);
 const mlog = clean();
 attachConsole(mp, mlog);
+/* v8.15.7：这个页面把 highlights.json 拦成空数组。
+   原因：① 段要复现「分享时还在 fetch 正文」的慢路径，而正文 fetch 只在
+   「这本书没有划线」时才会发生（collectShareData 里 if (!pts.length)）。
+   v8.15.7 起 72 本书全部有划线，原来的「挑一本没有划线的书」选不到任何卡片，
+   整个 ① 段连带 4 条断言全红。拦掉 highlights 后所有内置笔记都会走 fetch 正文，
+   用例不再依赖数据分布。评分胶囊 / 版本号等断言不读 highlights，不受影响。 */
+await mp.evaluateOnNewDocument(() => {
+  const orig = window.fetch;
+  window.fetch = function (input, init) {
+    const u = typeof input === 'string' ? input : (input && input.url) || '';
+    if (/highlights\.json/.test(u)) {
+      return Promise.resolve(new Response('[]', { status: 200, headers: { 'Content-Type': 'application/json' } }));
+    }
+    return orig.call(window, input, init);
+  };
+});
 await mp.goto(BASE, { waitUntil: 'networkidle0' });
 await sleep(1800);
 
@@ -225,14 +241,17 @@ ok('移动端：胶囊数量与 notes.json 一致', rateM.badges === ratedIds.si
 ok('胶囊文案是 ★+一位小数', /^★\d\.\d$/.test(rateM.sample), rateM.sample);
 
 console.log('\n=== ① 竞态回归：生成中关闭 → 再点必须出图（核心用例） ===');
-// 找一本「没有 highlights」的内置 html 笔记：它必然走 fetch 正文这条慢路径
+// 找一本内置 html 笔记：这个页面的 highlights 被拦成空数组，所以它必然走 fetch 正文这条慢路径
+const racePickIds = noHlIds.size
+  ? [...noHlIds]
+  : data.filter(n => /^notes\//.test(n.file || '')).map(n => String(n.id));
 const raceId = await mp.evaluate(ids => {
   const cards = [...document.querySelectorAll('.book-card')].filter(c => c.getBoundingClientRect().width > 0);
   const hit = cards.find(c => ids.includes(String(c.dataset.id)));
   if (!hit) return null;
   hit.scrollIntoView({ block: 'center' });
   return String(hit.dataset.id);
-}, [...noHlIds]);
+}, racePickIds);
 const raceSel = `.book-card[data-id="${raceId}"]`;
 const raceRead = await openReadThenBack(mp, raceSel);
 ok('能打开笔记（复现前提）', !!raceRead.opened && !!raceRead.readerUp, JSON.stringify(raceRead.opened));
@@ -321,6 +340,11 @@ console.log('\n=== ①-C 弱网挂起不再永久卡死（抓正文 12s 上限�
   attachConsole(wp, wlog);
   await wp.setRequestInterception(true);
   wp.on('request', req => {
+    /* 同 ① 段：把 highlights 拦成空数组，这本书才会走 fetch 正文那条会被挂起的路径。
+       不加这一条的话，有划线的书根本不请求正文，用例会在 0.1s 内出图，测不到 12s 超时。 */
+    if (/highlights\.json$/.test(req.url())) {
+      return req.respond({ status: 200, contentType: 'application/json', body: '[]' }).catch(() => {});
+    }
     if (/notes\/note\d+\.html$/.test(req.url())) return;   // 故意挂起，不响应
     req.continue().catch(() => {});
   });
@@ -331,7 +355,7 @@ console.log('\n=== ①-C 弱网挂起不再永久卡死（抓正文 12s 上限�
     const cards = [...document.querySelectorAll('.book-card')];
     const c = cards.find(x => ids.includes(String(x.dataset.id)));
     return c ? String(c.dataset.id) : null;
-  }, [...noHlIds]);
+  }, racePickIds.length ? racePickIds : data.filter(n => /^notes\//.test(n.file || '')).map(n => String(n.id)));
   const tHang = Date.now();
   const clicked = hangId ? await triggerShare(wp, `.book-card[data-id="${hangId}"]`) : false;
   const hungImg = clicked ? await waitImage(wp, 30000) : null;

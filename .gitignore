@@ -1,2 +1,5 @@
 node_modules/
 test/_tmp-*
+
+# 头图/划线数据的本地备份
+*.bak.json
