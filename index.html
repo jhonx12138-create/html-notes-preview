@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#FFFBF5">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
-<title>📚 书阁 v8.15.7</title>
+<title>📚 书阁 v8.15.8</title>
 <link rel="icon" href="data:,">
 <!-- v8.15.5：书目在 HTML 解析阶段就开始下载，不再等 body 末尾的脚本执行到才发起，
      省掉一个 RTT（实测 notes.json 的 TTFB 约 400ms）。
@@ -1125,6 +1125,9 @@ html, body {
   font-size: 12.5px; font-weight: 600; letter-spacing: .3px;
   display: inline-flex; align-items: center; gap: 6px;
   cursor: pointer; transition: all var(--transition); white-space: nowrap; flex: 0 0 auto;
+  /* v8.15.8：iOS Safari 会忽略 user-scalable=no 里的缩放声明，点击仍可能先等双击判定。
+     manipulation 明确告诉浏览器这里只做「点击」，不再等第二次 tap。 */
+  touch-action: manipulation;
 }
 .review-refresh svg { width: 13px; height: 13px; flex-shrink: 0; }
 .review-refresh:hover { background: var(--accent-soft); }
@@ -1582,7 +1585,7 @@ html, body {
       <h1>
         <span class="hero-avatar" id="brandAvatar">📚</span>
         <span class="hero-name" id="brandName">书阁</span>
-        <span class="hero-version">v8.15.7</span>
+        <span class="hero-version">v8.15.8</span>
       </h1>
       <button class="icon-btn" id="searchBtn" title="搜索笔记" aria-label="搜索笔记"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#ico-search"/></svg></button>
     </div>
@@ -1608,7 +1611,7 @@ html, body {
             <div class="hero-brand">
               <span class="hero-avatar" id="heroAvatar">📚</span>
               <span class="hero-name" id="heroName">书阁</span>
-              <span class="hero-version">v8.15.7</span>
+              <span class="hero-version">v8.15.8</span>
             </div>
             <button class="icon-btn hero-search" id="heroSearchBtn" title="搜索笔记" aria-label="搜索笔记"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#ico-search"/></svg></button>
           </div>
@@ -1746,11 +1749,11 @@ html, body {
               </li>
               <li class="profile-setting-item">
                 <span class="setting-label"><svg class="setting-ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#ico-about"/></svg>关于</span>
-                <span class="setting-value">v8.15.7</span>
+                <span class="setting-value">v8.15.8</span>
               </li>
             </ul>
             <div class="profile-about">
-              <div class="about-version">📚 书阁 v8.15.7</div>
+              <div class="about-version">📚 书阁 v8.15.8</div>
               <div class="about-desc">一款简洁优雅的读书笔记浏览与管理工具。<br>支持 HTML 笔记预览、上传管理、分类筛选、搜索历史、暗色模式等功能。</div>
             </div>
           </div>
@@ -4226,30 +4229,38 @@ html, body {
       if (!b) return;
       reviewJump(parseInt(b.getAttribute('data-i'), 10) || 0);
     });
-    reviewRefresh.addEventListener('click', function () {
-      if (reviewBusy) return;
-      // 整组淡出再换新，避免「原地突变」的突兀感
-      const ids = reviewPicks.map(it => it.note.id);
-      reviewBusy = true;
-      reviewRefresh.disabled = true;
-      reviewDeck.style.transition = 'opacity .2s ease, transform .2s ease';
-      reviewDeck.style.opacity = '0';
-      reviewDeck.style.transform = 'scale(.96)';
+    reviewRefresh.addEventListener('click', function () { runReviewRefresh(); });
+  }
+
+  /* v8.15.8：修「换一批要点两下」。
+     旧实现有两处会静默吃掉点击：
+       ① reviewRefresh.disabled = true —— disabled 期间浏览器根本不派发 click，JS 收不到，没法补救；
+       ② if (reviewBusy) return —— 刚滑过卡（380ms 内）或上一次换批动画没结束（230ms 内）就丢了。
+     两处都没有任何视觉反馈，用户体感就是「点了没反应，得再点一下」。
+     现在：不再 disable，改用 reviewQueued 排队——动画收尾后自动补一次，点多少下都不会白点。 */
+  let reviewQueued = false;
+  function runReviewRefresh() {
+    if (reviewBusy) { reviewQueued = true; return; }
+    // 整组淡出再换新，避免「原地突变」的突兀感
+    const ids = reviewPicks.map(it => it.note.id);
+    reviewBusy = true;
+    reviewDeck.style.transition = 'opacity .2s ease, transform .2s ease';
+    reviewDeck.style.opacity = '0';
+    reviewDeck.style.transform = 'scale(.96)';
+    setTimeout(() => {
+      reviewBatch++;
+      renderReview(ids);          // 一定换掉刚才这几本
+      reviewDeck.style.transition = 'opacity .26s ease, transform .26s ease';
+      reviewDeck.style.opacity = '';
+      reviewDeck.style.transform = '';
       setTimeout(() => {
-        reviewRefresh.disabled = false;
-        reviewBatch++;
-        renderReview(ids);          // 一定换掉刚才这 3 本
-        reviewDeck.style.transition = 'opacity .26s ease, transform .26s ease';
-        reviewDeck.style.opacity = '';
+        reviewDeck.style.transition = '';
         reviewDeck.style.transform = '';
-        setTimeout(() => {
-          reviewDeck.style.transition = '';
-          reviewDeck.style.transform = '';
-          reviewDeck.style.opacity = '';
-        }, 320);
-        showToast('已换一批');
-      }, 230);
-    });
+        reviewDeck.style.opacity = '';
+        if (reviewQueued) { reviewQueued = false; runReviewRefresh(); }
+      }, 320);
+      showToast('已换一批');
+    }, 230);
   }
 
   /* ---- Search Page ---- */
