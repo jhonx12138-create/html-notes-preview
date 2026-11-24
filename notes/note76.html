@@ -1,0 +1,1203 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AI，未来已来 · 知识图谱</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box;}
+:root{
+  --ink:#20232a;
+  --ink2:#33373f;
+  --accent:#3d5f7a;
+  --accent-l:#7d99ad;
+  --warm:#c2693c;
+  --paper:#f6f5f1;
+  --card:#fffefa;
+  --line:#e2ded2;
+  --muted:#767268;
+}
+html{scroll-behavior:smooth;}
+body{
+  background:var(--paper);color:var(--ink);
+  font-family:"PingFang SC","Hiragino Sans GB","Microsoft YaHei",system-ui,sans-serif;
+  font-size:15px;line-height:1.85;-webkit-font-smoothing:antialiased;
+}
+/* 侧栏 */
+.sidebar{position:fixed;left:0;top:0;bottom:0;width:222px;background:var(--card);
+  border-right:1px solid var(--line);padding:26px 0 30px;overflow-y:auto;z-index:50;}
+.brand{padding:0 20px 18px;border-bottom:1px solid var(--line);margin-bottom:14px;}
+.brand-cn{font-family:"Songti SC","Source Han Serif SC",serif;font-size:18px;font-weight:700;letter-spacing:.04em;}
+.brand-en{font-size:9.5px;letter-spacing:.14em;text-transform:uppercase;color:var(--accent);margin-top:6px;}
+.toc-list{list-style:none;padding:0 10px;}
+.toc-list a{display:block;padding:6px 10px;font-size:13px;color:var(--ink2);text-decoration:none;
+  border-left:2px solid transparent;transition:.16s;line-height:1.5;}
+.toc-list a:hover{background:#f2f1ea;color:var(--accent);}
+.toc-list a.active{color:var(--accent);border-left-color:var(--accent);background:#edf1f4;font-weight:600;}
+.toc-l2{padding-left:10px;font-size:12.4px;}
+/* 主体 */
+.main{margin-left:222px;max-width:980px;padding:0 46px 80px;}
+.header{position:relative;overflow:hidden;margin:30px 0 0;padding:46px 44px 38px;
+  background:linear-gradient(150deg,#161a21 0%,#1d232c 55%,#242c36 100%);
+  border-bottom:1px solid #2b333e;}
+.hd-tag{font-size:10.5px;letter-spacing:.2em;text-transform:uppercase;color:#8fa0b0;margin-bottom:15px;}
+.header h1{font-family:"Songti SC","Source Han Serif SC",serif;font-size:40px;line-height:1.25;
+  font-weight:700;letter-spacing:.03em;position:relative;z-index:2;color:#f3f2ed;}
+.header .subtitle{font-size:14.8px;color:#b6c0cb;margin-top:13px;line-height:1.85;max-width:500px;position:relative;z-index:2;}
+.meta{display:grid;grid-template-columns:1fr 1fr;gap:1px;background:#2f3843;border:1px solid #2f3843;
+  margin-top:28px;position:relative;z-index:2;width:70%;}
+.meta-i{background:#1c222b;padding:11px 14px;}
+.meta-k{font-size:10px;letter-spacing:.14em;color:#7e8d9c;text-transform:uppercase;}
+.meta-v{font-size:12.8px;color:#dde3ea;margin-top:3px;line-height:1.6;}
+.hd-tags{display:flex;flex-wrap:wrap;gap:8px;margin-top:22px;position:relative;z-index:2;}
+.tag{font-size:11px;padding:3px 10px;border:1px solid #45505d;color:#a9b7c4;border-radius:2px;letter-spacing:.04em;background:rgba(255,255,255,.03);}
+.hd-art{position:absolute;right:22px;top:4px;width:272px;opacity:.5;z-index:1;pointer-events:none;}
+.watermark{position:absolute;right:4px;bottom:-50px;font-family:"Helvetica Neue",Arial,sans-serif;font-size:176px;
+  line-height:1;font-weight:700;color:#7d99ad;opacity:.05;z-index:0;user-select:none;letter-spacing:-.04em;}
+/* 章节 */
+.section{padding:44px 0 10px;border-top:1px solid var(--line);}
+.section:first-of-type{border-top:none;}
+.section h2{font-family:"Songti SC","Source Han Serif SC",serif;font-size:25px;font-weight:700;
+  letter-spacing:.02em;display:flex;align-items:baseline;gap:12px;margin-bottom:14px;}
+.section h2 .no{font-family:"Helvetica Neue",Arial,sans-serif;font-size:12px;font-weight:600;
+  color:var(--accent);letter-spacing:.12em;position:relative;top:-4px;}
+.lead{color:#4a4a44;font-size:14.6px;margin-bottom:22px;max-width:800px;}
+.lead strong{color:var(--warm);font-weight:600;}
+h3{font-size:16.5px;font-weight:700;margin:30px 0 12px;letter-spacing:.02em;}
+h3::before{content:'';display:inline-block;width:3px;height:14px;background:var(--accent);margin-right:9px;position:relative;top:1px;}
+p{margin-bottom:13px;}
+p.note{font-size:12.8px;color:var(--muted);}
+em{font-style:normal;background:linear-gradient(transparent 62%,#dde4ea 62%);padding:0 1px;}
+/* 三段结构 */
+.strata{border:1px solid var(--line);background:var(--card);margin:24px 0 26px;}
+.stratum{display:grid;grid-template-columns:74px 1fr;padding:17px 20px;border-bottom:1px solid var(--line);}
+.stratum:last-child{border-bottom:none;}
+.stratum-n{font-family:"Songti SC",serif;font-size:28px;color:var(--accent);opacity:.45;line-height:1;}
+.stratum-t{font-size:15.5px;font-weight:700;}
+.stratum-t span{font-size:12px;color:var(--muted);font-weight:400;margin-left:8px;letter-spacing:.02em;}
+.stratum-q{font-size:13px;color:#4d4d47;margin-top:4px;}
+.stratum-k{font-size:12.2px;color:var(--accent);margin-top:7px;letter-spacing:.01em;line-height:1.7;}
+.stratum:nth-child(2){border-left:3px solid #b1c2d0;}
+.stratum:nth-child(3){border-left:3px solid #93a9bb;}
+.stratum:nth-child(4){border-left:3px solid #7791a6;}
+.stratum:nth-child(5){border-left:3px solid #5d7a91;}
+/* 卡片组 */
+.info-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin:20px 0 24px;}
+.info-grid.two{grid-template-columns:1fr 1fr;}
+.info-card{background:var(--card);border:1px solid var(--line);padding:18px 18px 16px;position:relative;}
+.info-card::before{content:'';position:absolute;left:0;top:0;width:2px;height:26px;background:var(--accent);}
+.info-card h4{font-size:13.6px;font-weight:700;margin-bottom:8px;}
+.info-card p{font-size:13.2px;color:#4d4d47;line-height:1.75;margin:0;}
+.info-card p + p{margin-top:8px;}
+.info-card .kv{font-size:11.5px;color:var(--muted);margin-top:10px;}
+/* 四处碾压 */
+.quad{display:grid;grid-template-columns:1fr 1fr;gap:1px;background:var(--line);border:1px solid var(--line);margin:22px 0 24px;}
+.quad-c{background:var(--card);padding:20px 20px 18px;position:relative;}
+.quad-n{font-family:"Helvetica Neue",Arial,sans-serif;font-size:11px;letter-spacing:.16em;color:var(--accent-l);margin-bottom:6px;}
+.quad-t{font-size:14.6px;font-weight:700;margin-bottom:7px;line-height:1.5;}
+.quad-d{font-size:12.9px;color:#4d4d47;line-height:1.75;}
+.quad-x{font-size:12px;color:var(--warm);margin-top:9px;line-height:1.65;border-top:1px dashed #e0dbcd;padding-top:8px;}
+/* 铁律 */
+.law-card{background:#edf1f4;border-left:3px solid var(--accent);padding:16px 20px;margin:20px 0;
+  font-size:13.6px;color:#333a42;line-height:1.82;}
+.law-card b{color:var(--warm);font-weight:700;}
+.law-k{display:block;font-size:10.5px;letter-spacing:.16em;text-transform:uppercase;color:#7b8b99;margin-bottom:6px;}
+/* 步进链 */
+.chain{margin:18px 0 22px;}
+.chain-item{display:grid;grid-template-columns:30px 1fr;gap:14px;padding:11px 0;border-bottom:1px solid var(--line);}
+.chain-item:last-child{border-bottom:none;}
+.chain-n{width:26px;height:26px;border-radius:50%;background:var(--ink2);color:#fff;font-size:12.5px;
+  font-weight:700;display:flex;align-items:center;justify-content:center;line-height:1;margin-top:2px;}
+.chain-t{font-size:13.4px;font-weight:600;margin-bottom:3px;}
+.chain-d{font-size:12.9px;color:#55554f;line-height:1.72;}
+/* 阶梯条 */
+.steps{margin:20px 0 24px;border:1px solid var(--line);background:var(--card);}
+.step{display:grid;grid-template-columns:96px 1fr;border-bottom:1px solid var(--line);}
+.step:last-child{border-bottom:none;}
+.step-l{background:#f1efe6;padding:13px 14px;font-size:11.5px;letter-spacing:.06em;color:var(--accent);font-weight:600;line-height:1.6;}
+.step-r{padding:13px 16px;font-size:13px;color:#48484a;line-height:1.72;}
+.step-r b{color:var(--ink);}
+/* 表格 */
+.table-scroll{overflow-x:auto;margin:20px 0 26px;-webkit-overflow-scrolling:touch;}
+table{border-collapse:collapse;width:100%;font-size:12.9px;background:var(--card);}
+table.matrix th,table.extension th{background:#2c3540;color:#eff1f0;font-weight:600;font-size:12px;
+  padding:10px 12px;text-align:left;letter-spacing:.04em;border:1px solid #2c3540;}
+table.matrix td,table.extension td{padding:10px 12px;border:1px solid var(--line);vertical-align:top;
+  color:#4a4a44;line-height:1.7;}
+table.matrix tbody tr:nth-child(even) td{background:#f7f6f0;}
+table.matrix td:first-child{font-weight:600;color:var(--ink);background:#f0eee4;}
+table.matrix tbody tr:nth-child(even) td:first-child{background:#eae8dd;}
+table.extension td:first-child{font-weight:600;color:var(--ink);}
+.nw{white-space:nowrap;}
+/* 引用 */
+.quote-block{border-left:2px solid var(--accent);padding:6px 0 6px 22px;margin:24px 0;
+  font-family:"Songti SC","Source Han Serif SC",serif;font-size:17px;line-height:1.85;color:#302f2a;}
+.quote-src{display:block;font-family:"PingFang SC",sans-serif;font-size:11.5px;color:var(--muted);
+  margin-top:10px;letter-spacing:.03em;}
+/* 提示 */
+.callout{background:#f0efe6;border:1px solid #ddd7c6;padding:15px 18px;margin:20px 0;
+  font-size:13.2px;color:#42423a;line-height:1.78;}
+.callout-t{font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:var(--warm);margin-bottom:5px;font-weight:700;}
+/* 要点列表 */
+.signal{list-style:none;margin:14px 0 20px;padding-left:0;}
+.signal li{font-size:13.2px;color:#4a4a44;margin-bottom:9px;line-height:1.75;position:relative;padding-left:22px;}
+.signal li::before{content:'—';position:absolute;left:0;color:var(--accent-l);}
+/* 局限 */
+.limit-list{margin:18px 0 24px;}
+.limit-item{display:grid;grid-template-columns:34px 1fr;gap:14px;padding:14px 0;border-bottom:1px solid var(--line);}
+.limit-item:last-child{border-bottom:none;}
+.limit-n{font-family:"Helvetica Neue",Arial,sans-serif;font-size:12px;color:var(--warm);font-weight:700;padding-top:3px;}
+.limit-c b{display:block;font-size:13.6px;color:var(--ink);margin-bottom:4px;}
+.limit-c span{font-size:12.9px;color:#55554f;line-height:1.75;}
+/* 术语按钮 */
+.gloss{display:inline-flex;align-items:center;justify-content:center;width:15px;height:15px;border-radius:50%;
+  border:1px solid var(--accent-l);background:#eef2f5;color:var(--accent);font-size:9.5px;font-weight:700;
+  line-height:1;cursor:pointer;vertical-align:super;margin-left:1px;font-family:Arial,sans-serif;transition:.15s;padding:0;}
+.gloss:hover{background:var(--accent);color:#fff;border-color:var(--accent);}
+/* 弹窗 */
+.modal-overlay{position:fixed;inset:0;background:rgba(22,26,33,.72);z-index:200;display:none;
+  align-items:center;justify-content:center;padding:24px;}
+.modal-overlay.visible{display:flex;}
+.modal-card{background:var(--card);max-width:520px;width:100%;padding:28px 30px;position:relative;
+  border-top:3px solid var(--accent);max-height:80vh;overflow-y:auto;}
+.modal-title{font-family:"Songti SC",serif;font-size:18px;font-weight:700;margin-bottom:12px;}
+.modal-body{font-size:13.6px;color:#46463f;line-height:1.85;}
+.close-btn{position:absolute;right:14px;top:10px;background:none;border:none;font-size:22px;color:#9a9488;cursor:pointer;line-height:1;}
+.close-btn:hover{color:var(--accent);}
+/* 页脚 */
+.footer{margin-top:52px;padding-top:22px;border-top:1px solid var(--line);}
+.footer-note{font-size:11.8px;color:var(--muted);line-height:1.9;}
+.back-to-top{position:fixed;right:26px;bottom:26px;width:38px;height:38px;background:var(--ink2);color:#fff;
+  border:none;cursor:pointer;font-size:14px;display:none;align-items:center;justify-content:center;z-index:60;}
+.back-to-top.show{display:flex;}
+@media (max-width:1180px){.hd-art{display:none;}.meta{width:100%;}}
+@media (max-width:900px){
+  .sidebar{display:none;}
+  .main{margin-left:0;padding:0 16px 70px;max-width:100%;}
+  .header{margin:16px 0 0;padding:26px 18px 24px;}
+  .header h1{font-size:26px;}
+  .header .subtitle{font-size:13.4px;}
+  .watermark{font-size:110px;bottom:-28px;opacity:.05;}
+  .meta{grid-template-columns:1fr;margin-top:22px;}
+  .section h2{font-size:20px;}
+  .info-grid,.info-grid.two,.quad{grid-template-columns:1fr;}
+  .stratum{grid-template-columns:56px 1fr;padding:14px 15px;}
+  .stratum-n{font-size:22px;}
+  .step{grid-template-columns:1fr;}
+  .step-l{border-bottom:1px solid var(--line);padding:9px 14px;}
+  .table-scroll table{min-width:640px;}
+  .quote-block{font-size:15.5px;padding-left:16px;}
+}
+@media print{.sidebar,.back-to-top,.hd-art,.watermark{display:none;} .main{margin-left:0;}}
+</style>
+</head>
+<body>
+
+<nav class="sidebar">
+  <div class="brand">
+    <div class="brand-cn">AI，未来已来</div>
+    <div class="brand-en">The AI Future Is Here</div>
+  </div>
+  <ul class="toc-list">
+    <li><a href="#map">01　全书骨架：四段</a></li>
+    <li><a href="#shift">02　第 1 章　四处碾压</a></li>
+    <li><a href="#law">03　第 2 章　两条铁律</a></li>
+    <li><a href="#agent">04　第 3 章　智能体</a></li>
+    <li><a href="#cost">05　第 4 章　智能免费</a></li>
+    <li><a href="#fail">06　第 5 章　转型三错</a></li>
+    <li><a href="#brain">07　第 6 章　决策中枢</a></li>
+    <li><a href="#boss">08　第 7 章　老板 AI</a></li>
+    <li><a href="#dri">09　第 8 章　DRI</a></li>
+    <li><a href="#me">10　第 9 章　个人出路</a></li>
+    <li><a href="#lead">11　第 10 章　判断</a></li>
+    <li><a href="#quotes">12　金句</a></li>
+    <li><a href="#limits">13　该打折扣的地方</a></li>
+    <li><a href="#extend">14　延伸对照</a></li>
+  </ul>
+</nav>
+
+<div class="main">
+  <header class="header">
+    <div class="hd-tag">The AI Future Is Here · 2026</div>
+    <h1>AI，未来已来</h1>
+    <div class="subtitle">这本书不解释 AI 是什么，它只回答一件事：当执行变便宜，谁还值钱。十章是一条推演链——先证明这次不一样，再证明大多数企业会做错，最后回答个人还剩什么。</div>
+    <div class="meta">
+      <div class="meta-i"><div class="meta-k">作者</div><div class="meta-v">李开复</div></div>
+      <div class="meta-i"><div class="meta-k">副标题</div><div class="meta-v">CEO、组织、个人的时代红利</div></div>
+      <div class="meta-i"><div class="meta-k">出版社</div><div class="meta-v">人民邮电出版社</div></div>
+      <div class="meta-i"><div class="meta-k">出版时间</div><div class="meta-v">2026 年 8 月</div></div>
+      <div class="meta-i"><div class="meta-k">ISBN</div><div class="meta-v">978-7-115-70334-7</div></div>
+      <div class="meta-i"><div class="meta-k">篇幅</div><div class="meta-v">199 页 / 17.5 万字 / 16 开平装</div></div>
+      <div class="meta-i"><div class="meta-k">结构</div><div class="meta-v">自序 + 10 章 + 结语</div></div>
+      <div class="meta-i"><div class="meta-k">中图分类</div><div class="meta-v">F272.7（企业管理 · 信息化）</div></div>
+    </div>
+    <div class="hd-tags">
+      <span class="tag">通用目的技术</span>
+      <span class="tag">智能体</span>
+      <span class="tag">企业 AI 转型</span>
+      <span class="tag">组织架构</span>
+      <span class="tag">领导力</span>
+    </div>
+    <svg class="hd-art" viewBox="0 0 440 150" fill="none" xmlns="http://www.w3.org/2000/svg">
+      <g stroke="#7d99ad" stroke-width="1.1" opacity=".55">
+        <path d="M4 142 L440 142"/>
+      </g>
+      <path d="M4 138 C90 134 150 128 200 112 S300 62 356 34 S410 14 436 8"
+            stroke="#a8c0d1" stroke-width="1.6" fill="none"/>
+      <path d="M4 140 C120 138 210 134 280 126 S380 112 436 100"
+            stroke="#5c7688" stroke-width="1" fill="none" stroke-dasharray="3 5"/>
+      <g fill="#c9a06b">
+        <circle cx="200" cy="112" r="2.6"/>
+        <circle cx="356" cy="34" r="2.6"/>
+      </g>
+      <g fill="#8fa5b6" opacity=".5">
+        <rect x="30" y="132" width="3" height="10"/>
+        <rect x="86" y="130" width="3" height="12"/>
+        <rect x="142" y="127" width="3" height="15"/>
+      </g>
+    </svg>
+    <div class="watermark">AI</div>
+  </header>
+
+  <section class="section" id="map">
+    <h2><span class="no">01</span>全书骨架：四段，十章</h2>
+    <p class="lead">十章不是十个并列话题，是一条推演链。前三章负责证明<strong>这次真的不一样</strong>，第四到八章负责证明<strong>企业大多会做错</strong>，第九、十章才回答<strong>那个人还剩什么</strong>。副标题写「CEO、组织、个人」三层，那是商业落点的三层；技术判断在前面，是前提，不是背景。</p>
+
+    <div class="strata">
+      <div class="stratum">
+        <div class="stratum-n">壹</div>
+        <div>
+          <div class="stratum-t">立论<span>第 1—2 章 · 这次变革到底有多深</span></div>
+          <div class="stratum-q">拿工业革命当标尺，逐项比较，看 AI 在哪些维度上直接越过了那把尺子。</div>
+          <div class="stratum-k">四处碾压 · 通用目的技术<button class="gloss" onclick="openModal('gpt')" aria-label="术语：通用目的技术">?</button> · 两条铁律 · 规模定律</div>
+        </div>
+      </div>
+      <div class="stratum">
+        <div class="stratum-n">贰</div>
+        <div>
+          <div class="stratum-t">能力<span>第 3—4 章 · 机器现在能做什么、多贵</span></div>
+          <div class="stratum-q">从「会回答」到「会完成」这一步跨越，以及成本崩塌后商业逻辑怎么变。</div>
+          <div class="stratum-k">四级阶梯 · 模型＋工具＋记忆＋知识 · 美第奇效应 · 杰文斯悖论</div>
+        </div>
+      </div>
+      <div class="stratum">
+        <div class="stratum-n">叁</div>
+        <div>
+          <div class="stratum-t">企业<span>第 5—8 章 · 为什么大多数转型会失败</span></div>
+          <div class="stratum-q">不是技术不够，是权责没重分配。四章按「错在哪 → 建什么 → 用什么 → 改成什么形状」推进。</div>
+          <div class="stratum-k">三个错误 · 四块拼图 · 四大引擎 · DRI</div>
+        </div>
+      </div>
+      <div class="stratum">
+        <div class="stratum-n">肆</div>
+        <div>
+          <div class="stratum-t">个人<span>第 9—10 章 · 人还剩什么</span></div>
+          <div class="stratum-q">不是比谁会用工具，是比谁在信息不全时还敢下判断、还担得起后果。</div>
+          <div class="stratum-k">四种结局 · 两张地图 · 五种能力 · 判断的四张面孔</div>
+        </div>
+      </div>
+    </div>
+
+    <h3>十章一条线</h3>
+    <div class="table-scroll">
+      <table class="matrix">
+        <thead><tr><th>章</th><th>标题</th><th>这一章真正回答的问题</th></tr></thead>
+        <tbody>
+          <tr><td class="nw">第 1 章</td><td class="nw">一场比工业革命更深的变革</td><td>凭什么说这次不是又一次技术升级</td></tr>
+          <tr><td class="nw">第 2 章</td><td class="nw">从工具到会思考的机器</td><td>机器的能力边界在哪，天花板由什么决定</td></tr>
+          <tr><td class="nw">第 3 章</td><td class="nw">智能体：能动手干活的 AI</td><td>从「回答」到「交付」，中间差哪几样东西</td></tr>
+          <tr><td class="nw">第 4 章</td><td class="nw">通往智能免费的时代</td><td>单价崩塌之后，钱到底花在哪</td></tr>
+          <tr><td class="nw">第 5 章</td><td class="nw">为什么大多数 AI 转型会走向失败</td><td>钱花了、演示做了，为什么财报没动</td></tr>
+          <tr><td class="nw">第 6 章</td><td class="nw">建设企业 AI 决策中枢</td><td>怎么让机器真的读懂这家公司</td></tr>
+          <tr><td class="nw">第 7 章</td><td class="nw">给 CEO 装一套「老板 AI」</td><td>一把手的信息失真，能不能用技术补</td></tr>
+          <tr><td class="nw">第 8 章</td><td class="nw">重塑组织架构，把公司交给 DRI</td><td>人机混编的团队，责任落在谁头上</td></tr>
+          <tr><td class="nw">第 9 章</td><td class="nw">工作的未来：每个人该怎么办</td><td>我的岗位还安全吗，不安全往哪走</td></tr>
+          <tr><td class="nw">第 10 章</td><td class="nw">领导力：当机器擅长执行，人必须擅长判断</td><td>执行被接管之后，人凭什么还被需要</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="callout">
+      <div class="callout-t">读法建议</div>
+      如果你只想拿一件事去用，读第 5 章和第 9 章：一章给你「怎么判断公司里的 AI 投入是不是白花」，一章给你「怎么判断自己会不会被替代」。第 6、7、8 章是给真正要动手改组织的人看的，读之前先确认你有权限动权责结构——没有权限的话，那三章会读得很痛苦。
+    </div>
+  </section>
+
+  <section class="section" id="shift">
+    <h2><span class="no">02</span>第 1 章　把工业革命当标尺，量出四处碾压</h2>
+    <p class="lead">这一章只干一件事：推翻「AI 只是更聪明的软件」这个理解。作者用的不是预测，是比较——把 AI 放在工业革命旁边，一项一项量，看它在哪几个维度上<strong>直接越过了那把尺子</strong>。四处碾压里，第一处最反常识，也最要命。</p>
+
+    <div class="quad">
+      <div class="quad-c">
+        <div class="quad-n">碾压 一</div>
+        <div class="quad-t">AI 先冲击的是认知工作</div>
+        <div class="quad-d">过去两百年的默认顺序是：先替代简单体力，再替代复杂体力，最后才轮到创意和判断。AI 把这个顺序反过来了。分析师、文案、初级程序员、审计、翻译，这些「门槛高、看起来最安全」的位置，反而是第一波。</div>
+        <div class="quad-x">背后是<em>莫拉维克悖论</em><button class="gloss" onclick="openModal('moravec')" aria-label="术语：莫拉维克悖论">?</button>：对机器容易的是推理、语言、综合判断，难的是走路、抓鸡蛋——因为高阶认知在进化史上出现得晚，反而容易被算力模拟。</div>
+      </div>
+      <div class="quad-c">
+        <div class="quad-n">碾压 二</div>
+        <div class="quad-t">扩散没有摩擦</div>
+        <div class="quad-d">盖茨 1998 年问语音识别何时普及，作者答 5 年；5 年后仍答 5 年。过去每一次技术普及都卡在场景、数据、芯片、渠道这些「摩擦」上。大模型走 API，没有物理管道要铺。</div>
+        <div class="quad-x">电力进入 70% 美国家庭花了约 40 年，电话约 80 年，互联网 10 多年。AI 的渗透曲线比这三条都陡。</div>
+      </div>
+      <div class="quad-c">
+        <div class="quad-n">碾压 三</div>
+        <div class="quad-t">边际成本奔向零</div>
+        <div class="quad-d">智力过去是商业里最贵、最不可压缩的成本：请一个资深律师、分析师、工程师，价格刚性。推理成本被打到接近零之后，认知本身变成可以按次调用的公共服务。</div>
+        <div class="quad-x">这一条是全书的经济学地基——第 3 章的「一人公司」和第 4 章的「智能免费」都建立在它上面。</div>
+      </div>
+      <div class="quad-c">
+        <div class="quad-n">碾压 四</div>
+        <div class="quad-t">AI 在加速开发自己</div>
+        <div class="quad-d">AI 写代码、跑测试、调参、做评估，迭代不再完全依赖人类工程师的产能。哪里有精确可验证的反馈信号，能力就在哪里爆发——所以编程是最早、最快的战场。</div>
+        <div class="quad-x">这条把「线性外推」彻底作废：你不能用今年的能力去估明年的能力，因为明年的模型有一部分是今年的模型造出来的。</div>
+      </div>
+    </div>
+
+    <h3>为什么这次不能套用「工业 4.0」</h3>
+    <p>书里做了一个明确切分：工业 4.0 讲的是自动化、设备升级、物联网，本质是<em>让机器更好地干活</em>；AI 革命是<em>让机器学会思考和判断</em>。前者动的是生产端硬件，后者动的是认知方式、组织方式、决策方式、价值创造方式。所以「智能化改造」这个说法会误导人——它听起来像给现有流程加个插件，实际上是换掉流程本身。</p>
+
+    <div class="table-scroll">
+      <table class="matrix">
+        <thead><tr><th>维度</th><th>工业革命</th><th>AI 革命</th></tr></thead>
+        <tbody>
+          <tr><td class="nw">解放什么</td><td>体力、感官</td><td>认知、判断</td></tr>
+          <tr><td class="nw">先冲击谁</td><td>蓝领、流水线</td><td>白领、知识工作者、中层</td></tr>
+          <tr><td class="nw">变革节奏</td><td>以十年为单位</td><td>以月为单位</td></tr>
+          <tr><td class="nw">扩散条件</td><td>要建厂房、电网、铁路</td><td>一条 API，没有物理管道</td></tr>
+          <tr><td class="nw">成本结构</td><td>资本开支重，边际成本仍在</td><td>训练一次性投入，边际成本趋零</td></tr>
+          <tr><td class="nw">经济规模参照</td><td>制造业产值</td><td>不是软件预算，是每年数十万亿的人力成本</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="law-card">
+      <span class="law-k">这一章真正的论点</span>
+      AI 不是在和某个行业的<b>工具</b>竞争，是在和人的<b>劳动</b>竞争。软件和互联网平台本身是数万亿美金的盘子，而人力成本是每年数十万亿——所以它的影响不会停在软件市场，会一路推到整个知识劳动和服务经济。这也解释了为什么这轮冲击让这么多「体面岗位」的人第一次感到不安。
+    </div>
+
+    <div class="callout">
+      <div class="callout-t">一处需要你留心的措辞</div>
+      作者反复强调「我们不是走向 AI 的未来，我们已经身处 AI 的未来」。这句话在修辞上很有力，但它同时是一种<em>销售式的时间压缩</em>——把「趋势已经确定」说成「结果已经到达」。读的时候把这两件事分开：方向大概率是对的，到达时间仍然是可以争论的。
+    </div>
+  </section>
+
+  <section class="section" id="law">
+    <h2><span class="no">03</span>第 2 章　两条铁律，和「会思考」的天花板</h2>
+    <p class="lead">这一章是技术底盘。它想破的是一个很普遍的幻想：以为大模型无所不能。作者给的解法不是列举缺陷，而是给出<strong>两条决定上限的规律</strong>——看懂这两条，你就能自己推算一个 AI 应用的天花板在哪。</p>
+
+    <div class="law-card">
+      <span class="law-k">铁律 一</span>
+      <b>让机器自己学。</b>凡是试图把人类知识手工塞进机器的方法，短期都会领先，长期都会停滞。真正笑到最后的，永远是让算力和数据自己去发现规律的通用方法。
+      <div style="font-size:12.4px;color:#5c6670;margin-top:9px;line-height:1.75;">这条出自强化学习奠基人理查德·萨顿 2019 年的短文《苦涩的教训》<button class="gloss" onclick="openModal('bitter')" aria-label="术语：苦涩的教训">?</button>，被作者放在全书技术论证的起点。它的现实含义很直接：专家规则库、人工标注、行业 know-how 硬编码，这些都只能买到几年，买不到十年。</div>
+    </div>
+
+    <div class="law-card">
+      <span class="law-k">铁律 二</span>
+      <b>数据决定上限。</b>模型永远学不到数据集里不存在的信息。算法优化和架构升级只能提高学习效率、提升推理精度，决定天花板的是数据本身。
+      <div style="font-size:12.4px;color:#5c6670;margin-top:9px;line-height:1.75;">作者引了 OpenAI 研究员詹姆斯·贝特克一个更激进的判断：如果用一个数据集训练足够长的时间，参数与训练时间足够的模型最终会收敛到相似的输出。换句话说，模型的行为不是由架构和超参数决定的，而是由喂给它的数据集决定的。</div>
+    </div>
+
+    <h3>两条铁律叠加，会得到什么</h3>
+    <p>叠加的就是<em>规模定律</em><button class="gloss" onclick="openModal('scaling')" aria-label="术语：规模定律">?</button>：算力、数据、参数三个变量按比例同步增加，模型能力按幂律持续提升。每投入一定倍数的资源，能力就上一个台阶。这个结论的分量在于——它把 AI 的进步从「碰运气式的科学发现」变成了<strong>可以规划的工程问题</strong>。只要资本和算力到位，能力提升是可以被预期、被排期的。</p>
+
+    <div class="steps">
+      <div class="step">
+        <div class="step-l">第一阶段<br>预训练</div>
+        <div class="step-r">用海量数据吸纳世界知识。这一步给的是<b>广度</b>：人文、历史、常识、语言。</div>
+      </div>
+      <div class="step">
+        <div class="step-l">第二阶段<br>强化学习</div>
+        <div class="step-r">锤炼逻辑推理。这一步给的是<b>深度</b>：数学推导、多步推理、自我检查。</div>
+      </div>
+      <div class="step">
+        <div class="step-l">第三阶段<br>真实任务</div>
+        <div class="step-r">在具体场景里练规划、执行、自我校正。这一步给的是<b>可用性</b>：从会做题，到会办事。</div>
+      </div>
+    </div>
+    <p class="note">三段式路径是对第 2 章「智能走向通用」一节的概括，原书未用「三阶段」这个词。</p>
+
+    <h3>为什么编程是最早爆发的领域</h3>
+    <p>书里给了一条很有解释力的原则：<em>哪里有精确可验证的反馈信号，AI 的能力就在哪里爆发。</em>代码能跑就是能跑，报错就是报错，不需要人类当裁判。所以 AI 编程成了整个落地进程的地基——它不只是「一个应用场景」，它是让 AI 能给自己造工具的那一层。</p>
+
+    <div class="callout">
+      <div class="callout-t">一个容易读漏的地方</div>
+      网上不少拆解把这一章写成「四条铁律」，把算力引擎和参数规模也算了进去。但目录里明确只有一节叫「AI 的两条铁律」——<b>让机器自己学</b>、<b>数据决定上限</b>。算力和参数是规模定律的变量，不是铁律。这个区别不小：铁律讲的是「什么决定上限」，规模定律讲的是「怎么逼近上限」。
+    </div>
+  </section>
+
+  <section class="section" id="agent">
+    <h2><span class="no">04</span>第 3 章　智能体：从「会回答」到「会完成」</h2>
+    <p class="lead">这是全书技术部分的转折点。大模型再强，也只是把答案摆在桌上；智能体<button class="gloss" onclick="openModal('agent')" aria-label="术语：智能体">?</button>把桌子上的事做完。作者用一条四级阶梯划清了这条界线，也顺手解释了为什么「一人公司」会突然变得可行。</p>
+
+    <h3>四级阶梯：你在第几级</h3>
+    <div class="steps">
+      <div class="step">
+        <div class="step-l">第一级<br>聊天机器人</div>
+        <div class="step-r">问一句答一句，<b>只动嘴不动手</b>。它能给你建议，但不会替你去改那个表格。</div>
+      </div>
+      <div class="step">
+        <div class="step-l">第二级<br>工具型 AI</div>
+        <div class="step-r">能调用单一工具完成一件指令明确的小事。比如「把这份 PDF 转成表格」。</div>
+      </div>
+      <div class="step">
+        <div class="step-l">第三级<br>副驾驶</div>
+        <div class="step-r">理解意图、给出建议、陪你走完整个流程，但<b>方向盘始终在人手里</b>。每一步都要你确认。</div>
+      </div>
+      <div class="step">
+        <div class="step-l">第四级<br>智能体</div>
+        <div class="step-r">只给目标，它自己拆解步骤、调用工具、检查结果、修正重来，最后<b>交付成品</b>。你不用陪跑，只在终点验收。</div>
+      </div>
+    </div>
+    <p class="note">四级阶梯是按第 3 章「从会回答到会完成」一节的划分整理的，原书用「阶梯」描述，未逐级给出本表措辞。</p>
+
+    <h3>拆开一个智能体：四样东西，缺一不可</h3>
+    <div class="info-grid">
+      <div class="info-card">
+        <h4>模型</h4>
+        <p>认知引擎。负责理解、规划、判断、推演。它是大脑，但只有大脑就只是个会聊天的脑袋。</p>
+        <div class="kv">缺了它：什么都不是</div>
+      </div>
+      <div class="info-card">
+        <h4>工具</h4>
+        <p>与真实世界的接口。要能连通 CRM、ERP、OA、财务、项目系统，否则它只能纸上谈兵，说的话都对，做的事为零。</p>
+        <div class="kv">缺了它：只会空谈</div>
+      </div>
+      <div class="info-card">
+        <h4>记忆</h4>
+        <p>上下文。没有记忆的智能体，每次任务从零开始，永远攒不下经验，也永远学不会你的偏好。</p>
+        <div class="kv">缺了它：永远新人</div>
+      </div>
+    </div>
+    <div class="info-grid two">
+      <div class="info-card">
+        <h4>知识</h4>
+        <p>企业或个人的私有知识库，承载业务规则、行业逻辑、流程标准。这一项是唯一无法从公开互联网买到的，也是拉开差距的地方。</p>
+        <div class="kv">缺了它：谁都能替代</div>
+      </div>
+      <div class="info-card">
+        <h4>为什么强调「缺一不可」</h4>
+        <p>少一样，它就从「业务智能体」退化成「高级搜索框」。很多企业买了模型、接了 API，觉得没效果，问题往往不在模型，而在工具没打通、知识没治理、记忆没沉淀。</p>
+        <div class="kv">这是第 5 章失败的伏笔</div>
+      </div>
+    </div>
+
+    <h3>为什么要「一群」，而不是「一个更强的」</h3>
+    <p>单个模型有个绕不过去的毛病：幻觉。任务链条越短，错误越容易被发现；链条一长，前面某个节点的小偏差会沿着后续步骤层层放大，最后产出一个看起来很正常、实际上全错的结果。作者的判断是——这个限制<em>不能靠把单个模型堆得更大来解决</em>。</p>
+    <p>解法是换架构：让一组各有专长的智能体像专家团队一样工作，一个当架构师拆任务，一个当研究员查资料，一个当操作员动手，一个当审核者专门挑错。彼此制衡、互相纠错，这就是书里借「美第奇效应」<button class="gloss" onclick="openModal('medici')" aria-label="术语：美第奇效应">?</button>描述的多智能体结构。</p>
+
+    <div class="law-card">
+      <span class="law-k">企业为什么愿意付钱</span>
+      消费者用「订阅费」衡量一个 AI 值多少钱，几十块一个月。企业用的是另外两把尺子：<b>替代一个真人岗位的成本</b>，以及<b>它创造的利润增量</b>。这两把尺子指向的价格，比消费者心理价位高出几个数量级。这也是作者判断「智能体真正的战场在企业端」的核心依据——不是因为企业更先进，是因为企业有明确的成本替代账可算。
+    </div>
+
+    <h3>三年三问，和「一人公司」</h3>
+    <p>书里给了一条很具体的时间线，三句话各对应一个能力门槛：</p>
+    <div class="table-scroll">
+      <table class="matrix">
+        <thead><tr><th>年份</th><th>要解决的问题</th><th>判断标准</th></tr></thead>
+        <tbody>
+          <tr><td class="nw">2024</td><td class="nw">能不能稳定完成一项任务</td><td>单一细分任务可靠交付，不用人盯着</td></tr>
+          <tr><td class="nw">2025</td><td class="nw">能不能跑完整个工作流</td><td>端到端自主作业，跨系统衔接不脱节</td></tr>
+          <tr><td class="nw">2026</td><td class="nw">能不能顶一个职能部门</td><td>多智能体协作成型，替代部分职能</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="note">此为第 3 章「3 年 3 问」一节的年份与命题，具体表述按目录意涵整理。这是全书最容易验证也最容易过时的一段——2026 年已经过去大半，可以直接对照现实。</p>
+
+    <p>如果第三问成立，就会长出一种新组织形态：<strong>一人公司</strong><button class="gloss" onclick="openModal('opc')" aria-label="术语：一人公司">?</button>。作者特意把它和自由职业、个体户切开——一人公司不是一个人干完所有活，而是一个人<em>定方向、定标准、做判断</em>，执行侧交给智能体网络，做出中型企业的业务复杂度。判断力、品味、领域专业度是它的门槛，不是勤奋。</p>
+
+    <div class="callout">
+      <div class="callout-t">值得停下来想一秒</div>
+      「一人公司」这个说法很容易被读成励志故事，但它的成立条件其实很苛刻：你得一个人撑起原本由市场部、法务、财务、运营分担的<em>判断</em>工作。智能体接管的是执行，不是判断。所以它筛掉的恰恰是「只会执行、不会定标准」的那批人——而这批人在中型企业里原本是有位置的。
+    </div>
+  </section>
+
+  <section class="section" id="cost">
+    <h2><span class="no">05</span>第 4 章　智能免费，但账单在涨</h2>
+    <p class="lead">这一章有个漂亮的悖论：单价一路崩塌，总支出却在上涨。看懂这个悖论，你就看懂了 AI 商业逻辑的一半——以及为什么「用 AI 降本」是这场变革里最亏的一种用法。</p>
+
+    <h3>四股力量同时踩下降价油门</h3>
+    <div class="info-grid two">
+      <div class="info-card">
+        <h4>模型架构在优化</h4>
+        <p>同样能力用更少的算力跑出来。这一条是纯粹的工程效率，跟芯片无关。</p>
+      </div>
+      <div class="info-card">
+        <h4>硬件算力在迭代</h4>
+        <p>单位算力成本持续下行，训练和推理都受益。</p>
+      </div>
+      <div class="info-card">
+        <h4>工程规模化摊薄</h4>
+        <p>大规模服务把单次推理的固定成本摊到极薄，用得越多越便宜。</p>
+      </div>
+      <div class="info-card">
+        <h4>开源与竞争</h4>
+        <p>开源模型把价格锚拉低，商业模型被迫跟进。竞争本身就是降价机制。</p>
+      </div>
+    </div>
+    <p class="note">四股力量来自第 4 章「4 股力量同时踩下降价油门」一节，措辞按目录意涵整理。</p>
+
+    <h3>杰文斯悖论<button class="gloss" onclick="openModal('jevons')" aria-label="术语：杰文斯悖论">?</button>：便宜不等于少花</h3>
+    <p>技术成本下降不会让总需求收缩，反而会打开被压住的需求。AI 变便宜，企业不会少用，而是会把它铺到以前压根不敢想的场景里——那些场景过去因为「算一遍太贵」而被直接排除在选项之外。</p>
+    <p>于是出现了这个画面：<strong>Token 的价格在崩塌，账单的数字在上涨。</strong>书里对这一现象的解释很干脆——Token 只是 AI 投入里最小的一块。真正花钱的是数据打通、输出校验、流程改造、权限管理、安全合规、人员配套。这些项目没有单价可以降，只能一项一项做。</p>
+
+    <div class="law-card">
+      <span class="law-k">这一章最狠的一句</span>
+      将 AI 仅仅用于降本，是这场变革里最大的浪费。<b>不要用一台能重写整张损益表的引擎，去抠单项成本。</b>
+      <div style="font-size:12.4px;color:#5c6670;margin-top:9px;">配套的还有一句：降本只是入场券，真正的牌局在后面。这是第 4 章的最后一个二级标题，也是全书从「技术判断」转向「商业判断」的接口。</div>
+    </div>
+
+    <h3>从「第四代生产要素」看</h3>
+    <div class="table-scroll">
+      <table class="matrix">
+        <thead><tr><th>要素</th><th>它解决了什么</th><th>企业当年怎么组织</th></tr></thead>
+        <tbody>
+          <tr><td class="nw">电力</td><td>动力不再依赖人畜与地理</td><td>建电网、改厂房布局</td></tr>
+          <tr><td class="nw">人力</td><td>规模化的技能供给</td><td>科层制、分工、培训体系</td></tr>
+          <tr><td class="nw">信息化</td><td>信息存储、复制、传输的成本</td><td>ERP/CRM、流程再造</td></tr>
+          <tr><td class="nw">智能系统</td><td>认知与判断的边际成本</td><td>决策中枢、人机混编、DRI</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>把智能系统放进这个序列，会得到一个不太舒服的推论：<em>每一次新要素登场，真正赢的都不是最早买设备的人，而是最早改组织结构的人。</em>电力普及花了四十年才让工厂从「围着蒸汽机布置」变成「按流水线布置」，那几十年里，买了电机但没改布局的工厂，收益几乎为零。第七、八章讲的就是这次该怎么改布局。</p>
+  </section>
+
+  <section class="section" id="fail">
+    <h2><span class="no">06</span>第 5 章　为什么大多数转型会失败</h2>
+    <p class="lead">这是全书最实用的一章，也是最不客气的一章。它先把现象说清楚——演示很多、财报没动；再把三个错误一个一个拆开；最后给了一个能当众出丑的检验方法。</p>
+
+    <h3>先看现象：投入堆在了「容易」而不是「值钱」的地方</h3>
+    <p>书里有一个很锋利的观察：<em>真正能改善财报的 AI 场景，恰恰是落地门槛最高的那些。</em>跨部门定价、供应链优化、核心产品创新——这些对 AI 的需求最迫切，但牵涉的利益相关方最多、风险最大，需要最高层级的组织授权。反过来，容易部署的场景——会议纪要、文案初稿、内部问答——推进阻力最小，可它们对损益表的影响几乎可以忽略。</p>
+    <p>结果是可以预见的：绝大多数企业的 AI 投入，都集中在了容易的地方。这不是执行力问题，是<strong>选择机制</strong>问题——越容易推的事越先被推，而容易和值钱在这件事上恰好负相关。</p>
+
+    <h3>三个错误，同一个根源</h3>
+    <div class="chain">
+      <div class="chain-item">
+        <div class="chain-n">1</div>
+        <div>
+          <div class="chain-t">把 AI 转型全权交给 CIO</div>
+          <div class="chain-d">CIO 的职责是信息化、系统运维、软硬件升级，属于技术支撑，不背损益、不管业务重构。让他主导 AI 转型，本质是把一场经营变革做成一次 IT 升级，从起点就注定失败。书里的主张是：CEO 亲自挂帅，另设 CAIO<button class="gloss" onclick="openModal('caio')" aria-label="术语：CAIO">?</button>直接向 CEO 汇报，CIO 管底座、CAIO 管变革，两条线并行。</div>
+        </div>
+      </div>
+      <div class="chain-item">
+        <div class="chain-n">2</div>
+        <div>
+          <div class="chain-t">采用自下而上的方式收集场景</div>
+          <div class="chain-d">两个原因让它必然失效。一是基层不会提「能替代自己岗位」的场景，报上来的多是边角需求；二是中层有口袋否决<button class="gloss" onclick="openModal('pocket')" aria-label="术语：口袋否决">?</button>的能力——会上点头，散会后让任务自然消失，不留痕迹。自下而上是口袋否决最好的土壤。</div>
+        </div>
+      </div>
+      <div class="chain-item">
+        <div class="chain-n">3</div>
+        <div>
+          <div class="chain-t">被一堆 SaaS 智能体晃花了眼</div>
+          <div class="chain-d">买工具是采购行为，不是转型。业务流程、权责边界、数据底座一个都没改，工具再先进也发挥不出价值——它们只是被插在原来的流程上，而原来的流程本来就是问题所在。</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="law-card">
+      <span class="law-k">为什么三个错误总是同时出现</span>
+      因为它们共同回避了同一件事：<b>权责的重新分配</b>。交给 CIO，是把决策权留在技术口；自下而上，是把决策权摊给每个中层；买 SaaS，是用采购代替决策。三条路都在绕开那个真正难的动作——<b>由一把手出面，重新划定谁对什么结果负责</b>。所以作者说，AI 转型成败不在技术多先进，在组织敢不敢改变。
+    </div>
+
+    <h3>一个能当众用的检验：财报电话会测试</h3>
+    <p>方法极其简单：设想下一次财报电话会，CEO 能不能讲清楚——AI 影响了财报上的哪一项数据、影响多大、什么时候实现。讲不出来，就是伪转型。讲得出来但只能讲「效率提升、员工体验改善」这种无法落到科目的，也算没讲出来。</p>
+
+    <div class="info-grid two">
+      <div class="info-card">
+        <h4>过不了这条测试的典型话术</h4>
+        <p>「我们上线了 XX 个 AI 应用」「员工日均节省 40 分钟」「AI 覆盖率达到了 60%」。这些都能说得很漂亮，但没有一句落在收入、毛利、现金周期上。</p>
+      </div>
+      <div class="info-card">
+        <h4>能过这条测试的说法</h4>
+        <p>「报价审批周期从 9 天压到 3 天，因此季度末丢单率下降 X 个点」「客诉一次解决率提升，人力成本下降 Y」。指标小没关系，关键是它能进报表。</p>
+      </div>
+    </div>
+
+    <div class="callout">
+      <div class="callout-t">这一章可以单独拿走用</div>
+      如果你只想知道自己公司的 AI 投入有没有白花，不用读完这本书，就问三个问题：这件事谁负责、他要不要为损益负责、它影响财报哪一行。三个问题里有一个答不上来，这笔钱大概率是学费。
+    </div>
+  </section>
+
+  <section class="section" id="brain">
+    <h2><span class="no">07</span>第 6 章　决策中枢：让机器读懂这家公司</h2>
+    <p class="lead">上一章说「别把转型交给技术部门」，这一章说「也别把档案柜塞给模型」。它的核心主张是：企业 AI 的难点不在模型，在<strong>让模型理解这家公司怎么运转</strong>。为此作者搭了一个四块拼图的架构。</p>
+
+    <h3>先破一个最常见的动作</h3>
+    <p>很多 CEO 接触大模型后的第一反应是：把公司资料都给它。这个动作几乎必然失败。书里用的还是那句老话——垃圾进，垃圾出。模型需要的不是一柜子碎纸，而是一套能<em>分辨来源、理解关系、连接系统、核查结果</em>的机制。未经治理的原始档案丢进去，输出的只会是大量看起来很像那么回事的幻觉。</p>
+
+    <h3>四块拼图</h3>
+    <div class="quad">
+      <div class="quad-c">
+        <div class="quad-n">拼图 一</div>
+        <div class="quad-t">大脑：模型</div>
+        <div class="quad-d">负责理解信息、做出推断、形成判断。类似计算机里的 CPU。但模型正在快速平价化——领先模型每隔几个月就出一个更强更便宜的版本，所以它<em>不再是壁垒</em>。</div>
+        <div class="quad-x">缺了它：系统不存在。但只有它：系统不认识你。</div>
+      </div>
+      <div class="quad-c">
+        <div class="quad-n">拼图 二</div>
+        <div class="quad-t">地图：本体<button class="gloss" onclick="openModal('ontology')" aria-label="术语：本体">?</button></div>
+        <div class="quad-d">用一套语义体系把业务里的核心对象和关系定义清楚：什么是客户、什么是合同、什么是审批节点，彼此怎么关联。这是静态底盘。</div>
+        <div class="quad-x">缺了它：模型是外人，看不懂你的生意逻辑和权责关系。</div>
+      </div>
+      <div class="quad-c">
+        <div class="quad-n">拼图 三</div>
+        <div class="quad-t">导航：实时上下文</div>
+        <div class="quad-d">地图是静态规则，导航负责追踪地图上每天发生的事：每一笔交易、每一次状态变更、每一个审批推进。按时间线完整留存，随时可溯源。</div>
+        <div class="quad-x">缺了它：AI 只知道「按规则应该怎样」，永远不知道「现在实际怎样」。</div>
+      </div>
+      <div class="quad-c">
+        <div class="quad-n">拼图 四</div>
+        <div class="quad-t">操作系统：四个子系统</div>
+        <div class="quad-d">调度（像项目经理，拆任务、分工、督办）、执行（带沙盒的试验场，先演练再落地）、接入（一张通用工卡，打通 CRM/ERP/OA/财务）、控制（权限门禁＋行车记录仪，操作可审计）。</div>
+        <div class="quad-x">缺了它：前面三块只是能力，不是可以放心交办的系统。</div>
+      </div>
+    </div>
+
+    <h3>这套架构的源头</h3>
+    <p>书里把「本体」这条线追到了万维网之父蒂姆·伯纳斯-李的<em>语义网</em>设想：互联网不该只把网页连起来，还该让机器理解网页里事物之间的关系和意义。这个想法在 2000 年代热过一轮又冷了，因为当时没有足够强的推理引擎去用它。现在有了大模型，这个老想法第一次有了落地条件。</p>
+    <p>Palantir 被作者当作「真正跑通闭环」的样本：它不是靠通用大模型的聪明，而是靠对私有业务数据的结构化治理，把「本体」做成了产品，也做成了一门生意。书里还提到一个二十多年前就看见这件事的人——这条线索说明，企业 AI 的架构问题不是新问题，只是以前解决不了。</p>
+
+    <h3>真正的护城河：一半是系统，一半是组织</h3>
+    <div class="info-grid two">
+      <div class="info-card">
+        <h4>数据飞轮<button class="gloss" onclick="openModal('flywheel')" aria-label="术语：数据飞轮">?</button></h4>
+        <p>智能体执行产生闭环数据，数据喂养企业知识，知识让下一轮执行更好。它的关键不是「数据多」，而是<strong>数据在回流</strong>——一次性的数据是库存，能回来的数据才是资产。</p>
+      </div>
+      <div class="info-card">
+        <h4>组织代谢<button class="gloss" onclick="openModal('metabolism')" aria-label="术语：组织代谢">?</button></h4>
+        <p>组织持续调整自身结构，去适配新的业务系统。飞轮让系统变聪明，代谢让组织跟得上系统的变化。作者认为这一半更难，因为它要动人，不是动代码。</p>
+      </div>
+    </div>
+
+    <div class="callout">
+      <div class="callout-t">这一章的现实门槛</div>
+      四块拼图里，第二块（本体）和第四块（操作系统）都不是买来的，是<em>做出来的</em>。这意味着这套方案的落地周期以年计，且高度依赖业务方配合——恰好和第 5 章说的「落地门槛最高的场景最值钱」是同一件事的两面。所以小公司通常用不上这套架构：它解决的是「规模已经大到一把手看不见真相」的问题，规模不到，问题不存在。
+    </div>
+  </section>
+
+
+  <section class="section" id="boss">
+    <h2><span class="no">08</span>第 7 章　给 CEO 装一套「老板 AI」</h2>
+    <p class="lead">这是全书最像科幻、逻辑却最扎实的一章。它从一个非常古老的抱怨出发——坐得越高，离真相越远——然后主张：这个失真不是靠人解决的，是靠系统解决的。</p>
+
+    <h3>先承认一个结构性事实：三层失真</h3>
+    <div class="chain">
+      <div class="chain-item">
+        <div class="chain-n">1</div>
+        <div>
+          <div class="chain-t">有损压缩</div>
+          <div class="chain-d">层层汇报本身就是一次信息压缩。关键细节被删掉、被简化、被归并成一句结论。每一层都压缩一点，到顶层只剩骨架。</div>
+        </div>
+      </div>
+      <div class="chain-item">
+        <div class="chain-n">2</div>
+        <div>
+          <div class="chain-t">圈层隔离</div>
+          <div class="chain-d">老板身边形成一个信息茧房：他看到的，是身边人希望他看到的。不是有人故意骗他，是所有人都在做「向上管理」这件合理的事。</div>
+        </div>
+      </div>
+      <div class="chain-item">
+        <div class="chain-n">3</div>
+        <div>
+          <div class="chain-t">主动过滤</div>
+          <div class="chain-d">负面信息被淡化，问题被包装成进展，数据被美化。开会时回避冲突、维持表面和谐，是人的默认行为，不是道德缺陷。</div>
+        </div>
+      </div>
+    </div>
+    <p>所以 CEO 面对的问题不是「数据不够多、不够清晰」，而是<strong>数据可能被扭曲过</strong>。这两件事的解法完全不同：前者加报表，后者只能绕过汇报链，直接看原始记录。</p>
+
+    <h3>四大引擎</h3>
+    <div class="quad">
+      <div class="quad-c">
+        <div class="quad-n">引擎 一</div>
+        <div class="quad-t">全域感知引擎：帮你看清一切</div>
+        <div class="quad-d">穿透层级、部门、汇报滤镜，把跨系统割裂的信息拼回完整图景。它不加工，只还原——把「发生了什么」和「报上来的是什么」并排放。</div>
+      </div>
+      <div class="quad-c">
+        <div class="quad-n">引擎 二</div>
+        <div class="quad-t">执行闭环引擎：让承诺不再消散</div>
+        <div class="quad-d">会议决议、口头承诺、工作安排自动建档、自动追踪、自动督办。落地前先推演风险，避免「会上都同意、会后全消失」。</div>
+      </div>
+      <div class="quad-c">
+        <div class="quad-n">引擎 三</div>
+        <div class="quad-t">战略推理引擎：落子之前先推演</div>
+        <div class="quad-d">输入战略假设，多路径沙盘推演，测算不同方案的收益、风险、约束条件。它给的是<em>选项和后果</em>，不是答案。</div>
+      </div>
+      <div class="quad-c">
+        <div class="quad-n">引擎 四</div>
+        <div class="quad-t">组织文化引擎：照亮该被看见的人</div>
+        <div class="quad-d">穿透人情与站队，把默默做事的人显影出来。这一条最容易被读成监控，作者专门给它划了边界（见下）。</div>
+      </div>
+    </div>
+
+    <h3>它真正在解的那个老问题</h3>
+    <p>这套东西的靶心是<strong>委托代理问题</strong><button class="gloss" onclick="openModal('agency')" aria-label="术语：委托代理问题">?</button>：股东与 CEO、CEO 与高管、高管与员工，每一层都有天然的信息不对称。代理人拥有委托人不掌握的私有信息，于是就有了偷懒、隐瞒、美化数据的空间。书里有一句判断很关键——<em>这不是道德问题，是组织结构自带的结构性漏洞。</em></p>
+    <p>几百年里，人类只找到三种缓解办法：股权激励（把利益绑一起）、审计监察（事后查）、KPI 考核（设指标）。三种都有效，但都治标——它们都在<strong>事后或间接</strong>地处理信息差，没有一种能直接把信息差消掉。作者提的第四条路是「极致透明」：让真实发生的事和层层汇报上来的事两张数据自动对标，差异自动显形。不批评、不打分、不搞互相监督，只是把两张表放在一起。</p>
+
+    <div class="law-card">
+      <span class="law-k">边界，作者自己划的</span>
+      只读工作业务记录，不碰个人隐私；只看整体聚合模式，不揪单句言行；数据留在企业内部，只用于经营优化；透明的目的是<b>照亮问题、照亮人才</b>，不是管控。<b>边界一旦失守，它就从赋能工具退化成监控器</b>——而监控器只会让员工隐藏想法、消极对抗，反而把信息差拉得更大。
+    </div>
+
+    <h3>五步演进：终点是「人人都是 CEO」</h3>
+    <div class="steps">
+      <div class="step"><div class="step-l">第一步</div><div class="step-r">管好一家公司：设 CAIO、搭基础体系、把数据接通。</div></div>
+      <div class="step"><div class="step-l">第二步</div><div class="step-r">辅助组织转型：把 AI 看清的真相，落成组织上的整改动作。</div></div>
+      <div class="step"><div class="step-l">第三步</div><div class="step-r">从管人扩展到同时管智能体员工，搭人机协同的团队结构。</div></div>
+      <div class="step"><div class="step-l">第四步</div><div class="step-r">发现潜在的 DRI：谁在透明环境下依然能担事，一眼看得出来。</div></div>
+      <div class="step"><div class="step-l">第五步</div><div class="step-r">让人人成为 CEO：每个位置上都有人能为结果负责，组织不再需要层层传话。</div></div>
+    </div>
+    <p class="note">五步演进来自第 7 章末节「老板 AI 的下一步」，措辞按目录与公开读书笔记整理。</p>
+
+    <div class="callout">
+      <div class="callout-t">这一章最该被追问的地方</div>
+      「极致透明」在逻辑上成立，在人性上存疑。透明系统一旦上线，人的第一反应通常不是「好好干活」，而是「怎么让记录好看」——这就是著名的指标扭曲。书里用「只读原始工作记录、不做评价」来防这一点，但原始记录本身也是可以被生产的（会议开得更漂亮、文档写得更勤）。这个问题作者没有正面回答，我在局限里单列了一条。
+    </div>
+  </section>
+
+  <section class="section" id="dri">
+    <h2><span class="no">09</span>第 8 章　把公司交给 DRI</h2>
+    <p class="lead">如果第 7 章解决的是「一把手看不清」，这一章解决的是「看清之后，事归谁」。答案是 DRI<button class="gloss" onclick="openModal('dri')" aria-label="术语：DRI">?</button>——一个微型 CEO，指挥一支智能体团队，对结果负责。</p>
+
+    <div class="law-card">
+      <span class="law-k">定义</span>
+      DRI = Directly Responsible Individual，直接负责人，概念出自苹果。<b>一件事，有且只有一个人类 DRI</b>，再配一支智能体团队做执行。它的职责是四件事：定目标、划边界、调资源、验结果。核心特征是<b>责任唯一</b>——出了问题不能甩给算法，也不能甩给「我们部门」。
+    </div>
+
+    <h3>歧途与正道：先沉淀，再压扁</h3>
+    <p>书里对顺序很坚持。歧途是先砍层级——把中层砍掉、宣称扁平化，结果知识跟着人一起走了，剩下的人接不住。正道是反过来：<em>先把知识沉淀进系统，再精简层级</em>。因为层级之所以存在，很大程度上是在承担「信息汇总与传递」的职能；这项职能没有被系统接住之前，砍掉层级等于砍掉记忆。</p>
+
+    <div class="steps">
+      <div class="step">
+        <div class="step-l">第一步</div>
+        <div class="step-r"><b>从 CEO 出发，为每名高管添一双眼睛。</b>顶层先用起来，先适应人机协同的工作方式。顶层不用，下面一定观望。</div>
+      </div>
+      <div class="step">
+        <div class="step-l">第二步</div>
+        <div class="step-r"><b>通过小事选出第一批 DRI。</b>不看简历、不看职级，看谁在小任务上真的能闭环：定了目标、调了资源、交了结果、认了账。</div>
+      </div>
+      <div class="step">
+        <div class="step-l">第三步</div>
+        <div class="step-r"><b>让组织像积雪被压实一样慢慢变扁平。</b>这个比喻很重要：不是拆楼，是压实。压力均匀、过程缓慢、结构还在，只是变薄了。</div>
+      </div>
+    </div>
+
+    <h3>三条配套，缺一条就会变形</h3>
+    <div class="info-grid">
+      <div class="info-card">
+        <h4>钱跟着成果走</h4>
+        <p>薪酬与晋升不再单纯跟着行政层级，而是跟着交付的结果。否则 DRI 只是个新头衔，动力还是旧的。</p>
+      </div>
+      <div class="info-card">
+        <h4>账跟着价值讲</h4>
+        <p>考核仪表盘要能讲清「这个 DRI 消耗了多少算力、换回多少业务成果」。作者提到的一个指标是算力的 ROI。</p>
+      </div>
+      <div class="info-card">
+        <h4>记忆住进公司</h4>
+        <p>业务知识、项目经验沉淀到系统，而不是只存在某个人的脑子里。人走了，知识不走——这是「压实」能不能成立的前提。</p>
+      </div>
+    </div>
+
+    <h3>一群微型 CEO，怎么不各自为政</h3>
+    <p>这是 DRI 制最现实的反对意见，也是它最容易失败的地方。书里给的答案分散在第 6、8 两章：共享的本体（大家看的是同一张企业地图）、共享的实时上下文（看到的是同一份真相）、共享的账本（成果按同一套口径计量）。<em>三样共享的东西，把一群独立决策的人拴在同一个坐标系里。</em></p>
+    <p class="note">这一段是对第 6 章「决策中枢」与第 8 章「一群微型 CEO 怎么不各自为政」两节的串联归纳，原书未用「三样共享」这个提法。</p>
+
+    <div class="callout">
+      <div class="callout-t">中层的真实处境</div>
+      书里没有回避这件事：大量从事信息汇总、整理汇报、简单协调的中层岗位会被削弱；而做判断、协调复杂利益、带团队的管理者价值会上升。翻译成人话就是——<b>「传话」这个职能在消失，「担责」这个职能在升值</b>。这两件事过去常常由同一个人兼任，所以很多人误以为自己的价值来自传话。
+    </div>
+  </section>
+
+  <section class="section" id="me">
+    <h2><span class="no">10</span>第 9 章　个人的四种结局</h2>
+    <p class="lead">从这一章开始，视角从组织下沉到人。作者没有给「学 AI 就不被淘汰」这种安慰，他给的是两张坐标图和一个更冷的判断：会不会被替代，不看岗位名字，看工作内容。</p>
+
+    <h3>两种角色，各四种结局</h3>
+    <div class="table-scroll">
+      <table class="matrix">
+        <thead><tr><th>角色</th><th>走向</th><th>结局长什么样</th></tr></thead>
+        <tbody>
+          <tr>
+            <td class="nw" rowspan="2">个人贡献者</td>
+            <td class="nw">向上：驾驭</td>
+            <td>把自己一个人的产出放大到过去一个小组的量级</td>
+          </tr>
+          <tr>
+            <td class="nw">向下：固守</td>
+            <td>产出被同等成本的智能体覆盖，逐步贬值</td>
+          </tr>
+          <tr>
+            <td class="nw" rowspan="2">管理者</td>
+            <td class="nw">向上：转型</td>
+            <td>把 AI 当管理工具，用更少的人做更多的事，自己往 DRI 方向走</td>
+          </tr>
+          <tr>
+            <td class="nw">向下：传声</td>
+            <td>沦为 AI 与下属之间的传声筒，两头都不需要他</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="note">四种结局的划分依据第 9 章「个人贡献者的 4 种结局」「管理者的 4 种结局」两节，具体措辞为归纳，非原书原文。</p>
+
+    <h3>两张地图：我的工作还安全吗</h3>
+    <p>作者给的判据是两个维度，而不是一个。很多人只盯着「技术含量」，那是错的维度。</p>
+    <div class="table-scroll">
+      <table class="matrix">
+        <thead><tr><th></th><th>人际互动依赖低</th><th>人际互动依赖高</th></tr></thead>
+        <tbody>
+          <tr><td class="nw">内容自由度低</td><td><b>最危险</b>：标准化、可模板化、输入输出清晰。初级分析、文书起草、翻译、报表汇总都在这一格。</td><td><b>中等风险</b>：有标准流程但要面对人。柜面、客服一线、标准化咨询——被压缩，但不会消失。</td></tr>
+          <tr><td class="nw">内容自由度高</td><td><b>中等风险</b>：专业深度高、判断成分大。资深工程师、专科医生、研究员——AI 是杠杆，不是替代。</td><td><b>最安全</b>：要在不确定中定义问题、在关系里取得信任。 founders、谈判、护理、危机处理。</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>书里给的高风险特征清单很具体：大量信息整理、标准化输出、重复分析、模板化方案。低风险特征同样具体：定义问题、价值取舍、复杂人际博弈、处理高度不确定的新场景。注意这两组词的差别——<em>不是「难不难」，是「有没有标准答案」</em>。有标准答案的，再难也会被攻破；没有标准答案的，再简单也没人替你担。</p>
+    <p class="note">两轴四格是我按第 9 章「两张地图」一节的两个维度做的整理，原书以「地图」形式呈现，未用此表格。</p>
+
+    <h3>三个方向，五种能力</h3>
+    <div class="info-grid">
+      <div class="info-card">
+        <h4>做放大器</h4>
+        <p>学会驾驭 AI，把它当成放大自己洞见的杠杆。前提是你本来就有洞见——放大器放大的是零，还是零。</p>
+      </div>
+      <div class="info-card">
+        <h4>转向高价值人类工作</h4>
+        <p>往强共情、复杂决策、开拓全新问题的地方走。这类工作的共同点是：错了要有人负责，而机器负不了责。</p>
+      </div>
+      <div class="info-card">
+        <h4>主动避开标准化</h4>
+        <p>不做纯粹的重复脑力劳动。这一条最像废话，但它其实是个选择：同一家公司里，主动去接那些「说不清楚」的活。</p>
+      </div>
+    </div>
+
+    <div class="callout">
+      <div class="callout-t">五种能力，一个共同点</div>
+      模糊中的判断力、建立信任的能力、共情与在场、指挥 AI 的能力、品味与策展。这五样都不是「执行能力」，而是<b>判断能力</b>和<b>关系能力</b>。作者还配了一个 3R 框架：Relearn（重新学习）、Recalibrate（重新校准）、Renaissance（文艺复兴）——最后一个词选得很有意思，他的意思是：当执行不再稀缺，人文素养会重新变成生产力。
+    </div>
+
+    <div class="quote-block">
+      最贵的智力，最先贬值。
+      <span class="quote-src">第 9 章。这句话是全书传播最广的一句，也是「莫拉维克悖论」的通俗版：越是被认为高级的脑力活，越容易被算力攻破。</span>
+    </div>
+  </section>
+
+  <section class="section" id="lead">
+    <h2><span class="no">11</span>第 10 章　当机器擅长执行，人必须擅长判断</h2>
+    <p class="lead">最后一章把全书收在一句话上：AI 因为看见所以相信，领袖因为相信所以看见。前一句是归纳，后一句是押注。这一章讲的就是押注需要的四样东西。</p>
+
+    <h3>为什么是「右脑大于左脑」</h3>
+    <p>AI 的能力结构是：从已有样本里归纳规律，再据此推演。它的强项是「因为看见，所以相信」——你给我足够多的案例，我告诉你下一步最可能是什么。这套能力在数据充足的地方近乎无敌。</p>
+    <p>但它有一个结构性缺陷：<em>当没有先例的时候，它给不出方向。</em>而所有真正的战略决策，恰恰发生在没有先例的地方。所以人的位置不在「算得更准」，在「在算不出来的地方还敢下注」。</p>
+
+    <h3>判断的四张面孔</h3>
+    <div class="quad">
+      <div class="quad-c">
+        <div class="quad-n">其一</div>
+        <div class="quad-t">品味：先嗅到渴望，再定义美</div>
+        <div class="quad-d">不是审美趣味，是<strong>价值取舍</strong>——分辨什么重要、什么值得做。它体现在你能不能在用户自己说清楚之前，就知道他要什么。</div>
+        <div class="quad-x">可训练路径：大量深度使用、长期泡在真实场景里，而不是看报告。</div>
+      </div>
+      <div class="quad-c">
+        <div class="quad-n">其二</div>
+        <div class="quad-t">远见：因为相信，所以看见</div>
+        <div class="quad-d">在证据不足时判断长期趋势。它不是预测得准，是<em>敢在趋势成立之前就按它配置资源</em>。</div>
+        <div class="quad-x">可训练路径：长期观察结构性变化，而不是追逐当期数据。</div>
+      </div>
+      <div class="quad-c">
+        <div class="quad-n">其三</div>
+        <div class="quad-t">信念：所有人都不信的时候押注</div>
+        <div class="quad-d">价值观层面的定力。它的作用不是让你判断更准，是让你在被质疑的时候不摇摆——摇摆本身会让正确的判断也做不成。</div>
+        <div class="quad-x">可训练路径：把「我为什么做这件事」想清楚，写下来。</div>
+      </div>
+      <div class="quad-c">
+        <div class="quad-n">其四</div>
+        <div class="quad-t">勇气：把自己也押进去</div>
+        <div class="quad-d">愿意承担决策失败的后果。这一条是四样里唯一无法被模拟的——AI 可以算出风险概率，但它不承担代价。</div>
+        <div class="quad-x">可训练路径：从小决策开始，习惯「我说了算，错了算我的」。</div>
+      </div>
+    </div>
+
+    <div class="law-card">
+      <span class="law-k">四张面孔的共同结构</span>
+      它们都在处理同一件事：<b>信息不完备时的行动</b>。品味是「不知道用户要什么时怎么选」，远见是「不知道趋势时怎么押」，信念是「不知道对不对时怎么撑」，勇气是「知道可能错时怎么担」。AI 把这四件事的<em>信息部分</em>做得越来越好，反而让<em>决断部分</em>变得更贵——因为信息越充分，人们越期待一个「标准答案」，而标准答案恰好不存在。
+    </div>
+
+    <div class="quote-block">
+      淘汰的不是不会使用 AI 的人，而是没有独立洞见的人。
+      <span class="quote-src">第 10 章末节。这本书的落点不是工具能力，是判断力——这也是它区别于大多数 AI 应用手册的地方。</span>
+    </div>
+  </section>
+
+  <section class="section" id="quotes">
+    <h2><span class="no">12</span>金句：分两档，能核的和转述的</h2>
+    <p class="lead">这本书 2026 年 8 月才出，网上流传的「金句」大多来自读书笔记的二次加工。我把能核到目录位置的，和只能核到书评转述的，分开列。</p>
+
+    <h3>第一档：能核到章节标题或结语</h3>
+    <div class="table-scroll">
+      <table class="extension">
+        <thead><tr><th>句子</th><th>位置</th><th>它在说什么</th></tr></thead>
+        <tbody>
+          <tr><td>降本只是入场券，真正的牌局在后面</td><td class="nw">第 4 章末节标题</td><td>省人力只是及格线，重写损益表结构才是目的</td></tr>
+          <tr><td>最后，记忆终于住进了公司本身</td><td class="nw">第 8 章末节标题</td><td>知识从人脑迁到系统，是扁平化能成立的前提</td></tr>
+          <tr><td>在不可逆的浪潮里做定义者</td><td class="nw">结语标题</td><td>全书立场：不做使用者，做规则制定者</td></tr>
+          <tr><td>当机器擅长执行，人必须擅长判断</td><td class="nw">第 10 章标题</td><td>人机分工的最终形态</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h3>第二档：公开书评转述，未见纸书核对</h3>
+    <div class="table-scroll">
+      <table class="extension">
+        <thead><tr><th>句子</th><th>大致位置</th><th>可信度说明</th></tr></thead>
+        <tbody>
+          <tr><td>工业革命解放人的双手，人工智能解放人的大脑</td><td class="nw">第 1 章</td><td>多篇书评一致引用，措辞高度统一，可信度较高</td></tr>
+          <tr><td>我们不是走向 AI 的未来，我们已经身处 AI 的未来</td><td class="nw">第 1 章</td><td>同上，被反复引用，但存在多个版本（「不是将要抵达」等）</td></tr>
+          <tr><td>最贵的智力，最先贬值</td><td class="nw">第 9 章</td><td>传播最广，各版本措辞一致</td></tr>
+          <tr><td>大模型回答问题，智能体交付结果</td><td class="nw">第 3 章</td><td>书评归纳，可能不是原句而是提炼</td></tr>
+          <tr><td>老板 AI 是 CEO 的超级参谋，不是 CEO 的替身</td><td class="nw">第 7 章</td><td>书评转述，与本章「不做最终决策」的表述一致</td></tr>
+          <tr><td>不要用一台能重写整张损益表的引擎，去抠单项成本</td><td class="nw">第 4 章</td><td>书评转述，比喻风格与全书一致，但未能核到原文</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="callout">
+      <div class="callout-t">为什么要分档</div>
+      这本书的二手笔记极多，且互相抄写，一句话被改几个字之后就看不出源头。<b>引号里的东西一旦被当成原话引用，错误就会被复用</b>。所以我宁可把第二档明确标成「转述」，你自己要用的时候知道该核哪里。
+    </div>
+  </section>
+
+  <section class="section" id="limits">
+    <h2><span class="no">13</span>该打折扣的地方</h2>
+    <p class="lead">这本书的说服力很强，强到需要主动找它的边界。下面七条里，前三条是结构性的，后四条是执行层面的。</p>
+
+    <div class="limit-list">
+      <div class="limit-item">
+        <div class="limit-n">01</div>
+        <div class="limit-c">
+          <b>作者的位置决定了视角</b>
+          <span>李开复是零一万物创始人兼 CEO，做的是企业级大模型与解决方案。这本书对企业 AI 的判断——需要决策中枢、需要本体、需要 CAIO、需要买企业级能力——恰好也是他所在市场的产品逻辑。不是说结论错，是说读的时候要知道：<em>这本书的处方和作者的生意在同一方向上</em>。</span>
+        </div>
+      </div>
+      <div class="limit-item">
+        <div class="limit-n">02</div>
+        <div class="limit-c">
+          <b>时间戳太近，半衰期太短</b>
+          <span>2026 年 8 月出版，引用的模型能力、token 价格、智能体成熟度都是 2024—2026 年的快照。这类判断的保鲜期以月计。第 3 章那条「2024／2025／2026 三年三问」写得越具体，过时得越快——它现在已经可以被直接对照了，建议你自己去对一遍，而不是照单全收。</span>
+        </div>
+      </div>
+      <div class="limit-item">
+        <div class="limit-n">03</div>
+        <div class="limit-c">
+          <b>「四处碾压」是类比，不是论证</b>
+          <span>拿工业革命当标尺，是这个书最好读的部分，也是最容易被推倒的部分。类比的力量来自相似性，弱点也来自相似性：每一处「碾压」都能找到反例——电力当年也被认为「无摩擦扩散」，实际花了四十年；AI 的扩散今天正在遭遇监管、版权、数据壁垒这些真实的摩擦。类比能帮你建立直觉，但不能当证据用。</span>
+        </div>
+      </div>
+      <div class="limit-item">
+        <div class="limit-n">04</div>
+        <div class="limit-c">
+          <b>「老板 AI」的伦理边界像承诺，不像机制</b>
+          <span>书里划得很清楚：只读工作记录、只看聚合、数据不出企业、目的是照亮不是管控。问题是这些边界没有任何<em>可执行</em>的保障——没有第三方审计、没有员工知情权设计、没有违规后的追责路径。一个只靠使用者自觉的边界，在压力下几乎必然被突破。这一条我觉得是全书最大的漏洞。</span>
+        </div>
+      </div>
+      <div class="limit-item">
+        <div class="limit-n">05</div>
+        <div class="limit-c">
+          <b>组织建议预设了「创始人还在位」</b>
+          <span>CEO 亲自挂帅、设 CAIO 直报、DRI 制、钱跟着成果走、把公司交给一群微型 CEO——这套动作全都要求掌舵人有绝对话语权。在股权分散、职业经理人治理的公司里，第一步就过不了董事会；在国企或者强合规行业里，权责重划本身就需要上级批。书里对这类约束基本没有讨论。</span>
+        </div>
+      </div>
+      <div class="limit-item">
+        <div class="limit-n">06</div>
+        <div class="limit-c">
+          <b>「一人公司」低估了合规与信任成本</b>
+          <span>一个人 + 智能体网络，技术上确实能做出中型企业的产出。但企业之所以是企业，不只在产出，还在签合同的主体资格、担责能力、被信任的理由。客户把核心业务交给一家一人公司，要跨过的不是能力门槛，是风险门槛。书里对这部分着墨很少。</span>
+        </div>
+      </div>
+      <div class="limit-item">
+        <div class="limit-n">07</div>
+        <div class="limit-c">
+          <b>个人那一章给的是方向，不是方法</b>
+          <span>四种结局、两张地图、五种能力、四张面孔——框架都对，但缺训练路径和可检验的进度。不少公开书评也提到这一点：讲企业发展很实，讲个人「偏理论性、方向性，实操性略低」。想真正动手的人，这一章只能当路标，不能当路线图。</span>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" id="extend">
+    <h2><span class="no">14</span>延伸对照</h2>
+    <p class="lead">这本书的每个主要论点，都能在别处找到更长、更慢、更细的版本。想深挖某一章，按这张表往下读。</p>
+
+    <div class="table-scroll">
+      <table class="extension">
+        <thead><tr><th>对照书</th><th class="nw">对应本书哪一章</th><th>它多给了什么</th><th>一个人能用的是哪几页</th></tr></thead>
+        <tbody>
+          <tr>
+            <td class="nw">《原则》<br>达利欧</td>
+            <td><span class="nw">第 7 章</span> 老板 AI</td>
+            <td>「极度透明 + 可信度加权」是没有技术时的手工版。达利欧真的在公司里推行过会议录音、互评、算法化决策，也真的遇到过本书没细说的反弹。</td>
+            <td>「极度透明」与「可信度加权决策」两节</td>
+          </tr>
+          <tr>
+            <td class="nw">《领导梯队》<br>查兰等</td>
+            <td><span class="nw">第 8 章</span> DRI</td>
+            <td>层级为什么存在、每一级要换掉哪三样东西（技能／时间／理念）。读完它再回来看「压扁组织」，会知道压掉的到底是哪一层的能力。</td>
+            <td>三转模型、六道阶梯的诊断清单</td>
+          </tr>
+          <tr>
+            <td class="nw">《创新者的窘境》<br>克里斯坦森</td>
+            <td><span class="nw">第 5 章</span> 三个错误</td>
+            <td>为什么大企业看见了威胁也不动。本书说的「交给 CIO」「自下而上」「买工具」，本质是窘境在 AI 上的三种复现形式。</td>
+            <td>价值网、延续性创新 vs 颠覆性创新</td>
+          </tr>
+          <tr>
+            <td class="nw">《技术的本质》<br>布莱恩·阿瑟</td>
+            <td><span class="nw">第 2 章</span> 铁律<br><span class="nw">第 1 章</span> 碾压四</td>
+            <td>技术是「已有技术的组合」，且组合会自我繁殖。这正好解释「AI 加速开发自己」为什么不是科幻——它是技术演化的常态，只是速度快了一个量级。</td>
+            <td>组合进化、技术域（domain）</td>
+          </tr>
+          <tr>
+            <td class="nw">《管理百年》<br>斯图尔特</td>
+            <td><span class="nw">第 7 章</span> 委托代理</td>
+            <td>把「委托代理」放回一百年的管理史看：从泰勒的计时器到福特的流水线，控制与信任的钟摆一直在摆。老板 AI 是这个钟摆的最新一格。</td>
+            <td>科学管理、霍桑实验、目标管理三章</td>
+          </tr>
+          <tr>
+            <td class="nw">《芯片简史》<br>汪波</td>
+            <td class="nw"><span>第 4 章</span> 降价四股力量</td>
+            <td>算力成本为什么会一直跌。本书说「硬件迭代」是四股力量之一，那本书讲的是这股力量怎么来的——从晶体管到光刻，每一步都是人和组织的博弈。</td>
+            <td>摩尔定律的社会史部分</td>
+          </tr>
+          <tr>
+            <td class="nw">《第二曲线创新》<br>李善友</td>
+            <td class="nw"><span>第 4 章</span>「建新世界」</td>
+            <td>本书说「不要用新技术修补旧世界」，那本书给的是这条判断的结构：第一曲线到极限点之前必须启动第二曲线，而第二曲线一开始一定长得不像样。</td>
+            <td>极限点信号、分形创新</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h3>一条读完之后的自我检验</h3>
+    <p>这本书的价值不在于你记住了几个概念，而在于你能不能回答这三个问题。答得上来，说明真读进去了；答不上来，说明只是读完了。</p>
+    <ul class="signal">
+      <li>你所在的组织，AI 投入影响的是财报上的哪一项？如果答不出来，第 5 章说的就是你们。</li>
+      <li>你自己的工作，属于「有标准答案」还是「没有标准答案」？前者要立刻开始往后者迁移，不是明年。</li>
+      <li>如果明天你的产出被一个成本只有你十分之一的智能体复制，你还剩下什么是它拿不走的？</li>
+    </ul>
+  </section>
+
+
+  <footer class="footer">
+    <div class="footer-note">
+      本图谱依据《AI，未来已来：CEO、组织、个人的时代红利》（李开复著，人民邮电出版社 2026 年 8 月，ISBN 978-7-115-70334-7）的官方目录、出版社内容简介与公开发表的逐章读书笔记整理。章标题、二级标题与关键提法照录目录；表格与清单中标注「归纳」「非原书」者，为依据章节逻辑所做的整理，不代表原书表述。引号内文字均为公开书评转述的原书语句，可能存在转述误差，引用前建议核对纸书。
+    </div>
+  </footer>
+</div>
+
+<div class="modal-overlay" id="modal">
+  <div class="modal-card">
+    <button class="close-btn" id="closeBtn" aria-label="关闭">×</button>
+    <div class="modal-title" id="modalTitle"></div>
+    <div class="modal-body" id="modalBody"></div>
+  </div>
+</div>
+
+<button class="back-to-top" id="toTop" aria-label="返回顶部">↑</button>
+
+<script>
+var glossary = {
+  'gpt': {
+    t: '通用目的技术',
+    d: 'General Purpose Technologies，指能渗透几乎所有行业、能随时间持续优化并降价、能让人更容易发明新东西的技术。蒸汽机、电力、计算机、互联网都属于此类。作者用这个概念把 AI 放进技术史序列，而不是当成一个新产品类别。'
+  },
+  'moravec': {
+    t: '莫拉维克悖论',
+    d: '汉斯·莫拉维克 1988 年提出：对机器而言，困难的不是下棋推理，而是走路、抓鸡蛋这类幼儿动作；容易的反而是人类认为高级的推理、语言、综合判断。原因是高阶认知在进化史上出现得晚，反而容易被算力模拟。本书用它解释为什么 AI 第一波冲击的是白领而不是蓝领。'
+  },
+  'bitter': {
+    t: '苦涩的教训',
+    d: '理查德·萨顿 2019 年的短文，核心主张是：试图把人类知识手工编码进系统的方法，短期有效、长期停滞；依靠算力和数据让机器自己找规律的方法，最终胜出。本书把它列为第一条铁律的出处。'
+  },
+  'scaling': {
+    t: '规模定律',
+    d: 'Scaling Law。算力、数据、参数三个变量按比例同步增加时，模型能力以幂律形式持续提升。它的意义不是「模型会变强」，而是「变强这件事可以被规划和预算」——这让 AI 进步从研究问题变成了工程问题。'
+  },
+  'agent': {
+    t: '智能体',
+    d: 'Agent。给它一个目标，它自己拆解步骤、调用工具、检查结果、修正重来，最后交付成品。书里的公式是「模型＋工具＋记忆＋知识」，四样缺一不可。与大模型的分工可以一句话记住：大模型负责回答，智能体负责交付。'
+  },
+  'medici': {
+    t: '美第奇效应',
+    d: '本书借用美第奇家族资助不同门类艺术家、催生跨界碰撞的典故，描述多智能体架构：不让一个模型单打独斗，而是让各有专长的智能体像专家团队一样互相协作、互相纠错。动机很实在——单个模型的幻觉在长任务链里会层层放大，堆大模型解决不了，换架构才行。'
+  },
+  'jevons': {
+    t: '杰文斯悖论',
+    d: '技术进步提高资源使用效率、降低单位成本，结果总消耗量反而上升。本书用它解释一个反直觉现象：Token 单价一路崩塌，企业的 AI 总账单却在上涨——因为便宜打开了以前不敢做的场景。'
+  },
+  'pocket': {
+    t: '口袋否决',
+    d: 'Pocket Veto。一种不留痕迹的否定：负责人会上点头同意，散会后把任务塞进口袋，让它在日常事务里自然消失。没有人明确说过「不」，所以也无人可追责。本书用它解释为什么「自下而上收集 AI 场景」注定失败——每个中层都有能力让对自己不利的事慢慢熄火。'
+  },
+  'caio': {
+    t: 'CAIO',
+    d: '首席人工智能官（Chief AI Officer）。本书主张这个岗位必须单线向 CEO 汇报、独立于传统 IT 体系，因为它的职责是经营变革与业务重构，而 CIO 的职责是信息化底座与系统运维。两者不是上下级，是两条并行线。'
+  },
+  'dri': {
+    t: 'DRI',
+    d: 'Directly Responsible Individual，直接负责人，概念出自苹果。在本书里它是一个「微型 CEO」：定目标、划边界、调资源、验结果，指挥一支智能体团队，并对最终结果负责。核心特征是责任唯一——一件事只有一个 DRI，出了问题不能甩给算法。'
+  },
+  'flywheel': {
+    t: '数据飞轮',
+    d: '本书定义的护城河之一：智能体执行产生闭环数据，数据喂养企业知识，知识又让智能体执行得更好，如此自转。它描述的不是「数据多」，而是「数据在回流、在增值」。缺了这一环，数据只是库存。'
+  },
+  'metabolism': {
+    t: '组织代谢',
+    d: '本书自造的说法，指组织持续调整自身结构以适配新业务系统的能力。和数据飞轮配对使用：飞轮让系统越来越聪明，代谢让组织跟得上系统的变化。作者认为后者比前者更难，因为它要动人，而不是动代码。'
+  },
+  'agency': {
+    t: '委托代理问题',
+    d: 'Principal-Agent Problem。委托人与代理人之间存在天然信息不对称，代理人拥有委托人不掌握的私有信息，因此存在偷懒、隐瞒、美化数据空间。本书强调这不是道德问题，是结构漏洞——所以靠道德说教治不好。'
+  },
+  'opc': {
+    t: '一人公司',
+    d: 'One Person Company。本书特意与自由职业、个体户划清界限：一人公司是一个判断力极强、领域专业度极高的人，独自启动并运营一家规模和复杂度都足以媲美中型企业的公司，执行侧由智能体网络承接。'
+  },
+  'ontology': {
+    t: '本体',
+    d: 'Ontology。在企业 AI 语境下，指用一套语义体系把业务里的核心对象和它们的关系定义清楚：什么是客户、什么是合同、什么是审批节点，彼此怎么关联。本书把它比作「企业地图」——没有地图，再强的模型也是外人，看不懂这家公司怎么做生意。'
+  }
+};
+
+function openModal(key){
+  var g = glossary[key];
+  if(!g) return;
+  document.getElementById('modalTitle').textContent = g.t;
+  document.getElementById('modalBody').textContent = g.d;
+  document.getElementById('modal').classList.add('visible');
+}
+document.getElementById('closeBtn').addEventListener('click', function(){
+  document.getElementById('modal').classList.remove('visible');
+});
+document.getElementById('modal').addEventListener('click', function(e){
+  if(e.target === this) this.classList.remove('visible');
+});
+document.addEventListener('keydown', function(e){
+  if(e.key === 'Escape') document.getElementById('modal').classList.remove('visible');
+});
+
+var toTop = document.getElementById('toTop');
+var links = Array.prototype.slice.call(document.querySelectorAll('.toc-list a'));
+var secs = links.map(function(a){ return document.querySelector(a.getAttribute('href')); });
+window.addEventListener('scroll', function(){
+  var y = window.scrollY + 140, cur = 0;
+  secs.forEach(function(s, i){ if(s && s.offsetTop <= y) cur = i; });
+  links.forEach(function(a, i){ a.classList.toggle('active', i === cur); });
+  toTop.classList.toggle('show', window.scrollY > 600);
+});
+toTop.addEventListener('click', function(){ window.scrollTo({top:0, behavior:'smooth'}); });
+</script>
+</body>
+</html>

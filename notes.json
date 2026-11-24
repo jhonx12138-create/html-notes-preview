@@ -634,5 +634,29 @@
     "category": "认知与心理",
     "author": "李松蔚",
     "rating": 8.0
+  },
+  {
+    "id": "74",
+    "title": "《新教伦理与资本主义精神》",
+    "file": "notes/note74.html",
+    "date": "2026-11-19",
+    "category": "社会与文化",
+    "author": "马克斯·韦伯"
+  },
+  {
+    "id": "75",
+    "title": "《可能性的艺术》",
+    "file": "notes/note75.html",
+    "date": "2026-11-19",
+    "category": "政治与经济",
+    "author": "刘瑜"
+  },
+  {
+    "id": "76",
+    "title": "《AI，未来已来》",
+    "file": "notes/note76.html",
+    "date": "2026-11-19",
+    "category": "AI与科技",
+    "author": "李开复"
   }
 ]

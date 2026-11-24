@@ -1,0 +1,1250 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>可能性的艺术 · 知识图谱</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box;}
+:root{
+  --ink:#22201b;
+  --ink2:#332f27;
+  --accent:#6b4f2a;
+  --accent-l:#a98a5b;
+  --warm:#9c3f33;
+  --paper:#f5f2ea;
+  --card:#fffdf7;
+  --line:#e3ddd0;
+  --muted:#78726a;
+}
+html{scroll-behavior:smooth;}
+body{
+  background:var(--paper);color:var(--ink);
+  font-family:"PingFang SC","Hiragino Sans GB","Microsoft YaHei",system-ui,sans-serif;
+  font-size:15px;line-height:1.85;-webkit-font-smoothing:antialiased;
+}
+/* 侧栏 */
+.sidebar{position:fixed;left:0;top:0;bottom:0;width:222px;background:var(--card);
+  border-right:1px solid var(--line);padding:26px 0 30px;overflow-y:auto;z-index:50;}
+.brand{padding:0 20px 18px;border-bottom:1px solid var(--line);margin-bottom:14px;}
+.brand-cn{font-family:"Songti SC","Source Han Serif SC",serif;font-size:18px;font-weight:700;letter-spacing:.04em;}
+.brand-en{font-size:9.5px;letter-spacing:.14em;text-transform:uppercase;color:var(--accent);margin-top:6px;}
+.toc-list{list-style:none;padding:0 10px;}
+.toc-list a{display:block;padding:6px 10px;font-size:13px;color:var(--ink2);text-decoration:none;
+  border-left:2px solid transparent;transition:.16s;line-height:1.5;}
+.toc-list a:hover{background:#f3f0e6;color:var(--accent);}
+.toc-list a.active{color:var(--accent);border-left-color:var(--accent);background:#f0ebdd;font-weight:600;}
+/* 主体 */
+.main{margin-left:222px;max-width:980px;padding:0 46px 80px;}
+.header{position:relative;overflow:hidden;margin:30px 0 0;padding:46px 44px 38px;
+  background:linear-gradient(150deg,#1b1813 0%,#241f19 55%,#2d261d 100%);
+  border-bottom:1px solid #3a3228;}
+.hd-tag{font-size:10.5px;letter-spacing:.2em;text-transform:uppercase;color:#a3937a;margin-bottom:15px;}
+.header h1{font-family:"Songti SC","Source Han Serif SC",serif;font-size:40px;line-height:1.25;
+  font-weight:700;letter-spacing:.03em;position:relative;z-index:2;color:#f4f0e6;}
+.header .subtitle{font-size:14.8px;color:#c0b5a2;margin-top:13px;line-height:1.85;max-width:500px;position:relative;z-index:2;}
+.meta{display:grid;grid-template-columns:1fr 1fr;gap:1px;background:#40382c;border:1px solid #40382c;
+  margin-top:28px;position:relative;z-index:2;width:70%;}
+.meta-i{background:#221d17;padding:11px 14px;}
+.meta-k{font-size:10px;letter-spacing:.14em;color:#9c8d76;text-transform:uppercase;}
+.meta-v{font-size:12.8px;color:#e2dbcc;margin-top:3px;line-height:1.6;}
+.hd-tags{display:flex;flex-wrap:wrap;gap:8px;margin-top:22px;position:relative;z-index:2;}
+.tag{font-size:11px;padding:3px 10px;border:1px solid #55482f;color:#b8a98e;border-radius:2px;letter-spacing:.04em;background:rgba(255,255,255,.03);}
+.hd-art{position:absolute;right:16px;top:118px;width:126px;opacity:.7;z-index:1;pointer-events:none;}
+.watermark{position:absolute;right:12px;bottom:-30px;font-family:"Helvetica Neue",Arial,sans-serif;font-size:116px;
+  line-height:1;font-weight:700;color:#a98a5b;opacity:.045;z-index:0;user-select:none;letter-spacing:-.04em;}
+/* 章节 */
+.section{padding:44px 0 10px;border-top:1px solid var(--line);}
+.section:first-of-type{border-top:none;}
+.section h2{font-family:"Songti SC","Source Han Serif SC",serif;font-size:25px;font-weight:700;
+  letter-spacing:.02em;display:flex;align-items:baseline;gap:12px;margin-bottom:14px;}
+.section h2 .no{font-family:"Helvetica Neue",Arial,sans-serif;font-size:12px;font-weight:600;
+  color:var(--accent);letter-spacing:.12em;position:relative;top:-4px;}
+.lead{color:#4a4740;font-size:14.6px;margin-bottom:22px;max-width:800px;}
+.lead strong{color:var(--warm);font-weight:600;}
+h3{font-size:16.5px;font-weight:700;margin:30px 0 12px;letter-spacing:.02em;}
+h3::before{content:'';display:inline-block;width:3px;height:14px;background:var(--accent);margin-right:9px;position:relative;top:1px;}
+p{margin-bottom:13px;}
+p.note{font-size:12.8px;color:var(--muted);}
+em{font-style:normal;background:linear-gradient(transparent 62%,#e6dcc2 62%);padding:0 1px;}
+/* 五章结构 */
+.strata{border:1px solid var(--line);background:var(--card);margin:24px 0 26px;}
+.stratum{display:grid;grid-template-columns:74px 1fr;padding:17px 20px;border-bottom:1px solid var(--line);}
+.stratum:last-child{border-bottom:none;}
+.stratum-n{font-family:"Songti SC",serif;font-size:28px;color:var(--accent);opacity:.45;line-height:1;}
+.stratum-t{font-size:15.5px;font-weight:700;}
+.stratum-t span{font-size:12px;color:var(--muted);font-weight:400;margin-left:8px;letter-spacing:.02em;}
+.stratum-q{font-size:13px;color:#4d4a43;margin-top:4px;}
+.stratum-k{font-size:12.2px;color:var(--accent);margin-top:7px;letter-spacing:.01em;line-height:1.7;}
+.stratum:nth-child(1){border-left:3px solid #c4b18a;}
+.stratum:nth-child(2){border-left:3px solid #b09a72;}
+.stratum:nth-child(3){border-left:3px solid #9b855d;}
+.stratum:nth-child(4){border-left:3px solid #846e49;}
+.stratum:nth-child(5){border-left:3px solid #6b5738;}
+/* 坐标四象限 */
+.axis{display:grid;grid-template-columns:1fr 1fr;gap:1px;background:var(--line);border:1px solid var(--line);margin:22px 0 12px;}
+.ax-c{background:var(--card);padding:18px 18px 16px;}
+.ax-h{font-size:10.5px;letter-spacing:.12em;color:#8a6a3a;font-weight:600;margin-bottom:6px;text-transform:uppercase;}
+.ax-t{font-size:14.2px;font-weight:700;margin-bottom:6px;line-height:1.5;}
+.ax-d{font-size:12.8px;color:#4d4a43;line-height:1.72;}
+.ax-e{font-size:11.8px;color:var(--muted);margin-top:8px;border-top:1px dashed #e0d8c6;padding-top:7px;line-height:1.65;}
+/* 卡片组 */
+.info-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin:20px 0 24px;}
+.info-grid.two{grid-template-columns:1fr 1fr;}
+.info-card{background:var(--card);border:1px solid var(--line);padding:18px 18px 16px;position:relative;}
+.info-card::before{content:'';position:absolute;left:0;top:0;width:2px;height:26px;background:var(--accent);}
+.info-card h4{font-size:13.6px;font-weight:700;margin-bottom:8px;}
+.info-card p{font-size:13.2px;color:#4d4a43;line-height:1.75;margin:0;}
+.info-card p + p{margin-top:8px;}
+.info-card .kv{font-size:11.5px;color:var(--muted);margin-top:10px;}
+/* 四格 */
+.quad{display:grid;grid-template-columns:1fr 1fr;gap:1px;background:var(--line);border:1px solid var(--line);margin:22px 0 24px;}
+.quad-c{background:var(--card);padding:20px 20px 18px;position:relative;}
+.quad-n{font-family:"Helvetica Neue",Arial,sans-serif;font-size:11px;letter-spacing:.16em;color:var(--accent-l);margin-bottom:6px;}
+.quad-t{font-size:14.6px;font-weight:700;margin-bottom:7px;line-height:1.5;}
+.quad-d{font-size:12.9px;color:#4d4a43;line-height:1.75;}
+.quad-x{font-size:12px;color:var(--warm);margin-top:9px;line-height:1.65;border-top:1px dashed #e0dbcd;padding-top:8px;}
+/* 论点卡 */
+.law-card{background:#f0ebdd;border-left:3px solid var(--accent);padding:16px 20px;margin:20px 0;
+  font-size:13.6px;color:#3b352a;line-height:1.82;}
+.law-card b{color:var(--warm);font-weight:700;}
+.law-k{display:block;font-size:10.5px;letter-spacing:.16em;text-transform:uppercase;color:#8a7c62;margin-bottom:6px;}
+/* 步进链 */
+.chain{margin:18px 0 22px;}
+.chain-item{display:grid;grid-template-columns:30px 1fr;gap:14px;padding:11px 0;border-bottom:1px solid var(--line);}
+.chain-item:last-child{border-bottom:none;}
+.chain-n{width:26px;height:26px;border-radius:50%;background:var(--ink2);color:#fff;font-size:12.5px;
+  font-weight:700;display:flex;align-items:center;justify-content:center;line-height:1;margin-top:2px;}
+.chain-t{font-size:13.4px;font-weight:600;margin-bottom:3px;}
+.chain-d{font-size:12.9px;color:#55524b;line-height:1.72;}
+/* 阶梯条 */
+.steps{margin:20px 0 24px;border:1px solid var(--line);background:var(--card);}
+.step{display:grid;grid-template-columns:104px 1fr;border-bottom:1px solid var(--line);}
+.step:last-child{border-bottom:none;}
+.step-l{background:#f2eee2;padding:13px 14px;font-size:11.5px;letter-spacing:.05em;color:var(--accent);font-weight:600;line-height:1.6;}
+.step-r{padding:13px 16px;font-size:13px;color:#48453f;line-height:1.72;}
+.step-r b{color:var(--ink);}
+/* 表格 */
+.table-scroll{overflow-x:auto;margin:20px 0 26px;-webkit-overflow-scrolling:touch;}
+table{border-collapse:collapse;width:100%;font-size:12.9px;background:var(--card);}
+table.matrix th,table.extension th{background:#332d23;color:#f0ebdd;font-weight:600;font-size:12px;
+  padding:10px 12px;text-align:left;letter-spacing:.04em;border:1px solid #332d23;}
+table.matrix td,table.extension td{padding:10px 12px;border:1px solid var(--line);vertical-align:top;
+  color:#4a4740;line-height:1.7;}
+table.matrix tbody tr:nth-child(even) td{background:#f8f5ec;}
+table.matrix td:first-child{font-weight:600;color:var(--ink);background:#f2eee2;}
+table.matrix tbody tr:nth-child(even) td:first-child{background:#ece7d8;}
+table.extension td:first-child{font-weight:600;color:var(--ink);}
+.nw{white-space:nowrap;}
+table.matrix td.nw,table.extension td.nw,table.matrix th.nw,table.extension th.nw{width:1%;}
+/* 引用 */
+.quote-block{border-left:2px solid var(--accent);padding:6px 0 6px 22px;margin:24px 0;
+  font-family:"Songti SC","Source Han Serif SC",serif;font-size:17px;line-height:1.85;color:#332f27;}
+.quote-src{display:block;font-family:"PingFang SC",sans-serif;font-size:11.5px;color:var(--muted);
+  margin-top:10px;letter-spacing:.03em;}
+/* 提示 */
+.callout{background:#f2eee2;border:1px solid #ded5c0;padding:15px 18px;margin:20px 0;
+  font-size:13.2px;color:#423d33;line-height:1.78;}
+.callout-t{font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:var(--warm);margin-bottom:5px;font-weight:700;}
+/* 要点列表 */
+.signal{list-style:none;margin:14px 0 20px;padding-left:0;}
+.signal li{font-size:13.2px;color:#4a4740;margin-bottom:9px;line-height:1.75;position:relative;padding-left:22px;}
+.signal li::before{content:'—';position:absolute;left:0;color:var(--accent-l);}
+/* 局限 */
+.limit-list{margin:18px 0 24px;}
+.limit-item{display:grid;grid-template-columns:34px 1fr;gap:14px;padding:14px 0;border-bottom:1px solid var(--line);}
+.limit-item:last-child{border-bottom:none;}
+.limit-n{font-family:"Helvetica Neue",Arial,sans-serif;font-size:12px;color:var(--warm);font-weight:700;padding-top:3px;}
+.limit-c b{display:block;font-size:13.6px;color:var(--ink);margin-bottom:4px;}
+.limit-c span{font-size:12.9px;color:#55524b;line-height:1.75;}
+/* 术语按钮 */
+.gloss{display:inline-flex;align-items:center;justify-content:center;width:15px;height:15px;border-radius:50%;
+  border:1px solid var(--accent-l);background:#f3efe2;color:var(--accent);font-size:9.5px;font-weight:700;
+  line-height:1;cursor:pointer;vertical-align:super;margin-left:1px;font-family:Arial,sans-serif;transition:.15s;padding:0;}
+.gloss:hover{background:var(--accent);color:#fff;border-color:var(--accent);}
+/* 弹窗 */
+.modal-overlay{position:fixed;inset:0;background:rgba(27,24,19,.75);z-index:200;display:none;
+  align-items:center;justify-content:center;padding:24px;}
+.modal-overlay.visible{display:flex;}
+.modal-card{background:var(--card);max-width:520px;width:100%;padding:28px 30px;position:relative;
+  border-top:3px solid var(--accent);max-height:80vh;overflow-y:auto;}
+.modal-title{font-family:"Songti SC",serif;font-size:18px;font-weight:700;margin-bottom:12px;}
+.modal-body{font-size:13.6px;color:#46433c;line-height:1.85;}
+.close-btn{position:absolute;right:14px;top:10px;background:none;border:none;font-size:22px;color:#9a9488;cursor:pointer;line-height:1;}
+.close-btn:hover{color:var(--accent);}
+/* 页脚 */
+.footer{margin-top:52px;padding-top:22px;border-top:1px solid var(--line);}
+.footer-note{font-size:11.8px;color:var(--muted);line-height:1.9;}
+.back-to-top{position:fixed;right:26px;bottom:26px;width:38px;height:38px;background:var(--ink2);color:#fff;
+  border:none;cursor:pointer;font-size:14px;display:none;align-items:center;justify-content:center;z-index:60;}
+.back-to-top.show{display:flex;}
+@media (max-width:1180px){.hd-art{display:none;}.meta{width:100%;}}
+@media (max-width:900px){
+  .sidebar{display:none;}
+  .main{margin-left:0;padding:0 16px 70px;max-width:100%;}
+  .header{margin:16px 0 0;padding:26px 18px 24px;}
+  .header h1{font-size:26px;}
+  .header .subtitle{font-size:13.4px;}
+  .watermark{font-size:84px;bottom:-18px;opacity:.05;}
+  .meta{grid-template-columns:1fr;margin-top:22px;}
+  .section h2{font-size:20px;}
+  .info-grid,.info-grid.two,.quad,.axis{grid-template-columns:1fr;}
+  .stratum{grid-template-columns:56px 1fr;padding:14px 15px;}
+  .stratum-n{font-size:22px;}
+  .step{grid-template-columns:1fr;}
+  .step-l{border-bottom:1px solid var(--line);padding:9px 14px;}
+  .table-scroll table{min-width:640px;}
+  .quote-block{font-size:15.5px;padding-left:16px;}
+}
+@media print{.sidebar,.back-to-top,.hd-art,.watermark{display:none;} .main{margin-left:0;}}
+</style>
+</head>
+<body>
+
+<nav class="sidebar">
+  <div class="brand">
+    <div class="brand-cn">可能性的艺术</div>
+    <div class="brand-en">The Art of Possibility</div>
+  </div>
+  <ul class="toc-list">
+    <li><a href="#map">01　全书骨架：一个坐标</a></li>
+    <li><a href="#method">02　序言　抽离与聚焦</a></li>
+    <li><a href="#scale">03　第 1 章　全球视野</a></li>
+    <li><a href="#transition">04　第 2 章　第三波</a></li>
+    <li><a href="#land">05　第 2 章　三种结局</a></li>
+    <li><a href="#state">06　第 3 章　什么是国家</a></li>
+    <li><a href="#war">07　第 3 章　能力的来源</a></li>
+    <li><a href="#usa">08　第 3 章　美国与阿富汗</a></li>
+    <li><a href="#culture">09　第 4 章　观念的水位</a></li>
+    <li><a href="#evil">10　第 4 章　恶的平庸</a></li>
+    <li><a href="#civ">11　第 4 章　文明冲突</a></li>
+    <li><a href="#economy">12　第 5 章　两个拉美</a></li>
+    <li><a href="#end">13　第 30 讲　可能与不可能</a></li>
+    <li><a href="#quotes">14　金句</a></li>
+    <li><a href="#limits">15　该打折扣的地方</a></li>
+    <li><a href="#extend">16　延伸对照</a></li>
+  </ul>
+</nav>
+
+<div class="main">
+  <header class="header">
+    <div class="hd-tag">The Art of Possibility · 30 Lectures</div>
+    <h1>可能性的艺术</h1>
+    <div class="subtitle">这本书不站队，它只做一件事：给你一个坐标系，让三十个国家的成败落在同一张图上。看清别人的位置，是为了知道自己站在哪儿。</div>
+    <div class="meta">
+      <div class="meta-i"><div class="meta-k">作者</div><div class="meta-v">刘瑜</div></div>
+      <div class="meta-i"><div class="meta-k">副标题</div><div class="meta-v">比较政治学 30 讲</div></div>
+      <div class="meta-i"><div class="meta-k">出版社</div><div class="meta-v">广西师范大学出版社 · 理想国</div></div>
+      <div class="meta-i"><div class="meta-k">出版时间</div><div class="meta-v">2022 年 4 月</div></div>
+      <div class="meta-i"><div class="meta-k">ISBN</div><div class="meta-v">978-7-5598-4804-8</div></div>
+      <div class="meta-i"><div class="meta-k">篇幅</div><div class="meta-v">384 页 / 20.6 万字 / 精装</div></div>
+      <div class="meta-i"><div class="meta-k">结构</div><div class="meta-v">序言 + 五章 30 讲</div></div>
+      <div class="meta-i"><div class="meta-k">中图分类</div><div class="meta-v">D0（政治理论）</div></div>
+    </div>
+    <div class="hd-tags">
+      <span class="tag">比较政治学</span>
+      <span class="tag">国家能力</span>
+      <span class="tag">政治转型</span>
+      <span class="tag">政治文化</span>
+      <span class="tag">政治经济</span>
+    </div>
+    <svg class="hd-art" viewBox="0 0 120 120" fill="none" xmlns="http://www.w3.org/2000/svg">
+      <rect x="59" y="8" width="53" height="52" fill="#a98a5b" opacity=".28"/>
+      <g stroke="#a98a5b" stroke-width="1" opacity=".55">
+        <rect x="8" y="8" width="104" height="104"/>
+        <path d="M60 8 L60 112"/>
+        <path d="M8 60 L112 60"/>
+      </g>
+      <g fill="#d9bd8c" opacity=".9">
+        <circle cx="86" cy="34" r="2.6"/>
+        <circle cx="34" cy="86" r="2.2"/>
+        <circle cx="86" cy="86" r="1.9"/>
+        <circle cx="34" cy="34" r="2"/>
+      </g>
+    </svg>
+    <div class="watermark">30</div>
+  </header>
+
+  <section class="section" id="map">
+    <h2><span class="no">01</span>全书骨架：一个坐标，五组材料</h2>
+    <p class="lead">三十讲不是三十个话题。序言先给你一套<strong>方法</strong>（怎么比较），五章再给你五组<strong>材料</strong>（拿什么比）。而这五组材料始终挂在同一张图上：横轴是国家能力，纵轴是问责程度。全书用的是同一把尺子，量的是不同的东西。</p>
+
+    <div class="strata">
+      <div class="stratum">
+        <div class="stratum-n">壹</div>
+        <div>
+          <div class="stratum-t">全球视野<span>第 1—5 讲 · 我们站在什么时间点上</span></div>
+          <div class="stratum-q">先不问「哪种制度好」，先问「这个时代整体是什么样」。和平在扩散、格局在联动、全球化在改写利益结构、文化在反扑。</div>
+          <div class="stratum-k">政治比较的维度 · 和平的爆发 · 国际格局的多米诺 · 全球化的经济后果 · 文化反弹</div>
+        </div>
+      </div>
+      <div class="stratum">
+        <div class="stratum-n">贰</div>
+        <div>
+          <div class="stratum-t">政治转型<span>第 6—13 讲 · 转型为什么会失败</span></div>
+          <div class="stratum-q">第三波民主化<button class="gloss" onclick="openModal('thirdwave')" aria-label="术语：第三波民主化">?</button>曾经被当成历史的终点，结果成了历史的一站。这一章用六个国家的成败，拆开「转型」这个笼统的词。</div>
+          <div class="stratum-k">历史终结论的终结 · 法国 · 埃及 · 南非 · 印度 · 伊拉克</div>
+        </div>
+      </div>
+      <div class="stratum">
+        <div class="stratum-n">叁</div>
+        <div>
+          <div class="stratum-t">国家建构<span>第 14—20 讲 · 国家能力从哪来</span></div>
+          <div class="stratum-q">全书的重心。作者反复说一句话：没有国家，就没有秩序；没有秩序，什么制度都长不出来。</div>
+          <div class="stratum-k">什么是国家 · 重新带回国家 · 战争 · 文官制 · 美国道路 · 阿富汗</div>
+        </div>
+      </div>
+      <div class="stratum">
+        <div class="stratum-n">肆</div>
+        <div>
+          <div class="stratum-t">政治文化<span>第 21—25 讲 · 观念与制度谁先动</span></div>
+          <div class="stratum-q">制度可以一夜之间写下来，观念不行。这一章讲观念的滞后、平庸之恶，以及那个被反复引用的「文明冲突」到底站不站得住。</div>
+          <div class="stratum-k">观念的水位 · 民主文化 · 暴民考古学 · 文明的冲突</div>
+        </div>
+      </div>
+      <div class="stratum">
+        <div class="stratum-n">伍</div>
+        <div>
+          <div class="stratum-t">政治经济<span>第 26—30 讲 · 政策如何毁掉一个国家</span></div>
+          <div class="stratum-q">智利证明「可以」，委内瑞拉证明「也可以」——毁掉。两个样本的共同变量不是意识形态，是资源、制度与政策顺序。</div>
+          <div class="stratum-k">智利 · 委内瑞拉 · 不平等的幽灵 · 政治的可能与不可能</div>
+        </div>
+      </div>
+    </div>
+
+    <h3>那个坐标系长什么样</h3>
+    <p>全书最实用的一张图，就两个轴。横轴是<em>国家能力</em><button class="gloss" onclick="openModal('capacity')" aria-label="术语：国家能力">?</button>：政府能不能收上税、能不能执行法令、能不能垄断暴力。纵轴是<em>民主问责</em><button class="gloss" onclick="openModal('accountability')" aria-label="术语：民主问责">?</button>：权力是否受到约束、官员是否要为结果负责。把两个轴交叉，就得到四种完全不同的处境——注意，这是分析工具，不是给国家排名次。</p>
+
+    <div class="axis">
+      <div class="ax-c">
+        <div class="ax-h">高问责 · 高能力</div>
+        <div class="ax-t">能办事，也办得成</div>
+        <div class="ax-d">政府有征税、执法、提供公共品的实际能力，同时权力受选举、司法、媒体与公民社会的多重约束。作者反复强调，这格是二次大战后西北欧与北美逐步长成的，不是一次设计出来的。</div>
+        <div class="ax-e">关键问题：能力会不会反过来吞噬问责？</div>
+      </div>
+      <div class="ax-c">
+        <div class="ax-h">低问责 · 高能力</div>
+        <div class="ax-t">办得成，但没人管得住</div>
+        <div class="ax-d">行政机器高效，能把政策推到基层，但纠错机制薄弱。短期看发展很快，长期看一旦方向错了，没有内部刹车。作者在这一格上的态度很克制：它证明了能力可以独立于问责存在。</div>
+        <div class="ax-e">关键问题：错误由谁来纠正，代价由谁来承担？</div>
+      </div>
+      <div class="ax-c">
+        <div class="ax-h">高问责 · 低能力</div>
+        <div class="ax-t">有人管，但管不动</div>
+        <div class="ax-d">选举、抗议、媒体都很热闹，政府却收不上税、进不了山区、管不住毒贩。印度与部分拉美国家常被放在这里。作者的判断是：这不是「民主不管用」，是「国家还没建成」。</div>
+        <div class="ax-e">关键问题：选票能换掉人，能不能换来能力？</div>
+      </div>
+      <div class="ax-c">
+        <div class="ax-h">低问责 · 低能力</div>
+        <div class="ax-t">既没人管，也管不动</div>
+        <div class="ax-d">权力碎片化，暴力被多个主体分散持有。墨西哥部分地区的毒贩、阿富汗的部族武装、内战中的军阀，都落在这里。作者说这是最危险的格子：它提供的不是坏政府，是没有政府。</div>
+        <div class="ax-e">关键问题：谁来提供最基本的秩序？</div>
+      </div>
+    </div>
+    <p class="note">四格的国别举例是按全书案例做的示意性归类，不是精确测量。作者本人也提醒：任何二维坐标系都会丢掉第三个、第四个变量。</p>
+
+    <h3>30 讲的分工</h3>
+    <div class="table-scroll">
+      <table class="matrix">
+        <thead><tr><th>章节</th><th class="nw">讲次</th><th>它真正回答的问题</th><th>主要材料</th></tr></thead>
+        <tbody>
+          <tr><td class="nw">序言</td><td class="nw">—</td><td>为什么必须比较，怎么比较才不跑偏</td><td>俾斯麦的名言、抽离与聚焦</td></tr>
+          <tr><td class="nw">第一章</td><td class="nw">1—5</td><td>我们站在人类暴力的哪个低点上</td><td>战争死亡率、苏联解体、瑞典排外</td></tr>
+          <tr><td class="nw">第二章</td><td class="nw">6—13</td><td>转型为什么有的软着陆、有的坠毁</td><td>法、埃、南非、印度、伊拉克</td></tr>
+          <tr><td class="nw">第三章</td><td class="nw">14—20</td><td>国家能力究竟是怎么长出来的</td><td>墨西哥毒贩、欧洲战争、科举、阿富汗</td></tr>
+          <tr><td class="nw">第四章</td><td class="nw">21—25</td><td>观念能推动制度，还是只能拖后腿</td><td>韩国、泰国、艾希曼、亨廷顿</td></tr>
+          <tr><td class="nw">第五章</td><td class="nw">26—30</td><td>同一套经济政策，为什么结果相反</td><td>智利、委内瑞拉、不平等的长周期</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="callout">
+      <div class="callout-t">读这本书要先接受的一个前提</div>
+      作者从头到尾不承诺「哪条路是对的」。她的承诺更小也更硬：<b>让你在评价任何一个国家时，先能说出它在跟谁比、按什么标准比、比的是哪个时间段。</b>这三句话说不出来，判断就只是情绪。
+    </div>
+  </section>
+
+  <section class="section" id="method">
+    <h2><span class="no">02</span>序言：抽离，然后聚焦</h2>
+    <p class="lead">书名出自俾斯麦那句话：政治是可能性的艺术。作者给这句话加了一个操作层面的解释——<strong>先把眼前当成一万种可能之一（<em>抽离</em><button class="gloss" onclick="openModal('defamiliarize')" aria-label="术语：抽离">?</button>），再从一万种可能里重新看清自己（聚焦）</strong>。这不是文学修辞，是一套可以练的动作。</p>
+
+    <div class="quote-block">
+      政治是可能性的艺术。
+      <span class="quote-src">俾斯麦语，本书书名出处 · 序言引述</span>
+    </div>
+
+    <h3>两个动作，缺一不可</h3>
+    <div class="info-grid two">
+      <div class="info-card">
+        <h4>抽离：把「理所当然」变回「一种选择」</h4>
+        <p>人对自己所处的制度会有一种天然的实在感：它就在这儿，它本来就该这样。抽离就是把这个实在感暂时拿掉，去看同一件事在别处被安排成了什么样。</p>
+        <p>作者举的例子很朴素：同样要解决「谁来管治安」，有的地方交给警察，有的地方交给社区，有的地方交给了毒贩。看到第三种，你才会意识到前两种不是天然的。</p>
+      </div>
+      <div class="info-card">
+        <h4>聚焦：抽离不是目的，是为了看清比例</h4>
+        <p>只抽离不聚焦，就变成了「什么都行」的相对主义；只聚焦不抽离，就变成了「只有我对」的地方主义。作者要的是两者交替：先拉开，再推近。</p>
+        <p>推近之后要回答的问题很具体：这个国家的困境，是它独有的，还是这个发展阶段共有的？是政策选错了，还是结构就到这儿了？</p>
+      </div>
+    </div>
+
+    <h3>比较最容易犯的三个错</h3>
+    <div class="chain">
+      <div class="chain-item">
+        <div class="chain-n">1</div>
+        <div>
+          <div class="chain-t">只跟理想比，不问替代方案</div>
+          <div class="chain-d">拿现实中的 A 去比理念中的 B，永远得出 A 很糟。作者的要求是：比较对象必须是<b>同样真实存在过、且当时真的可选</b>的方案，而不是纸面上的最优解。</div>
+        </div>
+      </div>
+      <div class="chain-item">
+        <div class="chain-n">2</div>
+        <div>
+          <div class="chain-t">只跟自己比，不做横向</div>
+          <div class="chain-d">「我们比十年前好多了」是真的，「别人这十年涨得更快」也是真的。单向前进的叙事会掩盖相对位置的变化，而相对位置往往决定外部环境。</div>
+        </div>
+      </div>
+      <div class="chain-item">
+        <div class="chain-n">3</div>
+        <div>
+          <div class="chain-t">只跟最近比，丢了长周期</div>
+          <div class="chain-d">作者反复用长时段数据：把时间轴拉到两百年，「衰退」和「崩溃」的很多判断会变形状。她说的<em>比例感</em>，指的就是这个——先确定自己在多长的尺子上看问题。</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="law-card">
+      <span class="law-k">方法论的落点</span>
+      比较不是为了排名，是为了<b>定位</b>。排名问「谁更好」，定位问「我在哪儿、周边有什么、下一步有哪些真实可走的方向」。前者只能产生情绪，后者才能产生判断。
+    </div>
+
+    <h3>为什么这本书要先讲方法</h3>
+    <p>因为后面三十讲全是案例，而案例最容易被误读成结论。作者在序言里提前把话说死：她给的是一套<em>看的方式</em>，不是一张<em>标准答案表</em>。这也是全书读完之后最该留下的东西——不是「哪个国家好」，而是「我现在会用哪几个轴去看一个新国家」。</p>
+    <p class="note">本章对「抽离—聚焦」的展开，依据序言的方法论述与全书案例的用法归纳；「三个错」是我按序言逻辑整理的清单，原书未以此编号列出。</p>
+  </section>
+
+  <section class="section" id="scale">
+    <h2><span class="no">03</span>第 1 章：我们站在什么时间点上</h2>
+    <p class="lead">这一章做的是一件反直觉的事：在讨论任何制度优劣之前，先把<strong>时代背景</strong>说清楚。因为人判断政治时最常犯的错，是把一个特殊的时间窗口当成永恒常态。</p>
+
+    <h3>第 1 讲　两个轴，先说清度量单位</h3>
+    <p>开篇就把坐标系摆出来：<em>民主问责</em>与<em>国家能力</em>。这一讲的作用不是论证，是定义——把两个日常被滥用的词，变成可以观察的东西。问责看的是「权力有没有被追究的通道」，能力看的是「政令能不能出首都」。两者都能高、都能低，也都能一高一低。</p>
+
+    <h3>第 2 讲　和平的「爆发」</h3>
+    <p>作者引用的核心事实是：如果把人类历史按暴力死亡率拉成一条长线，二十世纪后半段到二十一世纪初是一个异常的低点。死于战争的人口比例，比部落时代、帝国时代、两次世界大战都低了一个量级。</p>
+    <p>但她紧接着做了两件克制的事。第一，指出这个低点<strong>分布极不均匀</strong>——同一时期，有的地区在打仗，有的地区在和平红利里长了三代人。第二，提醒读者这个低点<strong>没有保证书</strong>：它是核威慑、贸易互赖、国际组织、民主扩散几件事叠加的产物，任何一件松动，曲线都可能回头。</p>
+
+    <div class="callout">
+      <div class="callout-t">这一讲的方法论意义</div>
+      它示范了全书的标准动作：<b>先给一个让人意外的长期数据，再立刻拆掉这个数据能带来的乐观。</b>作者不让你停在「人类变好了」，而是让你问「好在哪、能持续多久、谁没赶上」。
+    </div>
+
+    <h3>第 3 讲　天下与我：格局会传导</h3>
+    <p>国际格局不是背景板，是变量。作者用苏联解体后的连锁反应说明：一个大国的崩塌，会把制度选择的<em>成本结构</em>整个改掉——原来跟着走的国家发现「脱离」突然变得可行，原来压着的族群发现「独立」突然变得可谈。</p>
+    <p>反过来也成立：外部环境的松动或收紧，会直接改变一国内部改革的窗口大小。<span class="kv">这一讲最实用的一句潜台词是：评价任何国家的选择，都要看它当时面对的是什么外部约束。</span></p>
+
+    <h3>第 4—5 讲　全球化的两张脸</h3>
+    <p>这两讲是一组对照，也是全书最容易被读者只记住一半的地方。</p>
+    <div class="quad">
+      <div class="quad-c">
+        <div class="quad-n">ECONOMY</div>
+        <div class="quad-t">全球化先改写的是收入分配，不是制度</div>
+        <div class="quad-d">资本与产业链可以跨境，劳动力不行。结果是发达国家内部的低技能群体承受了竞争压力，而消费者整体享受了低价。赢家和输家不是国家与国家之间，是每个国家内部的这两群人。</div>
+        <div class="quad-x">作者提醒：把失业归因于「外国人抢了工作」，是政治上好用、经济上粗糙的解释。</div>
+      </div>
+      <div class="quad-c">
+        <div class="quad-n">CULTURE</div>
+        <div class="quad-t">瑞典的排外，不是经济焦虑</div>
+        <div class="quad-d">瑞典是全球化的大赢家，福利体系厚、人均收入高，却同样出现了强烈的排外情绪。作者用这个反例说明：<b>文化边界感</b>是独立变量，不能用经济下行来解释一切。</div>
+        <div class="quad-x">推论：当物质利益已经补偿到位，冲突仍然发生，那它争的就不是钱，是「我们是谁」。</div>
+      </div>
+    </div>
+    <p class="note">第 4、5 讲的案例细节（瑞典政党格局、具体选举数据）本图谱未逐项照录，只保留论证结构；如需引用具体数字请核对原书第 1 章。</p>
+  </section>
+  <section class="section" id="transition">
+    <h2><span class="no">04</span>第 2 章上：第三波，以及它的账单</h2>
+    <p class="lead">这一章是全书情绪转折最明显的地方。二十世纪九十年代那批国家几乎同时换了制度，当时被读成「历史终结」；二十年后再看，其中相当一部分走成了另一种样子。<strong>作者要解释的不是「民主好不好」，而是「为什么同一波浪潮，结果差这么远」。</strong></p>
+
+    <h3>第 6—7 讲　历史终结论的终结</h3>
+    <p>先把时间线摆清楚，这是理解一切的前提。亨廷顿把近两百年的制度变迁分成三波，每一波之后都跟着一次回潮：</p>
+    <div class="table-scroll">
+      <table class="matrix">
+        <thead><tr><th class="nw">波次</th><th class="nw">时间</th><th>起点与扩散方式</th><th>随后的回潮</th></tr></thead>
+        <tbody>
+          <tr><td class="nw">第一波</td><td class="nw">1828—1926</td><td>美国扩大选举权、欧洲多国渐次放开；一战后的帝国解体带来一批新国家</td><td>1920—30 年代，意大利、德国、西班牙等国转向威权</td></tr>
+          <tr><td class="nw">第二波</td><td class="nw">1943—1962</td><td>二战胜利国的制度输出：西德、日本、意大利，以及拉美一批国家</td><td>1960—70 年代，拉美与东亚多国军政府上台</td></tr>
+          <tr><td class="nw">第三波</td><td class="nw">1974 起</td><td>葡萄牙康乃馨革命开端，南欧、拉美、东亚跟进，1989 年后苏联阵营整体转向</td><td>2000 年代后出现「民主衰退」，形态比前两次更隐蔽</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>作者用这个分期做的第一件事，是<strong>降温</strong>：第三波不是人类第一次集体转向，也不会是最后一次。用两百年的尺度看，任何一次「终局」都只是波峰。</p>
+    <p>第二件事更细。她区分了<em>民主衰退</em><button class="gloss" onclick="openModal('recession')" aria-label="术语：民主衰退">?</button>的三种形态，这个区分是全章最有用的工具：</p>
+    <div class="info-grid">
+      <div class="info-card">
+        <h4>崩溃</h4>
+        <p>制度被直接推翻：政变、内战、外敌入侵。特征是断裂明显，有明确的日期和事件。</p>
+        <p class="kv">看得见，也容易统计</p>
+      </div>
+      <div class="info-card">
+        <h4>侵蚀</h4>
+        <p>选举照办，但司法被接管、媒体被收编、反对派被逐个清除。程序齐全，实质空心。</p>
+        <p class="kv">最难识别，也最常见</p>
+      </div>
+      <div class="info-card">
+        <h4>质量倒退</h4>
+        <p>没有明显的攻击动作，只是治理绩效持续下滑、公共信任流失，制度「还在，但不好用了」。</p>
+        <p class="kv">常被误读为经济问题</p>
+      </div>
+    </div>
+    <p>为什么要分这三种？因为多数讨论把「民主倒退」都想象成第一种，于是只要没发生政变，就认为一切正常。作者的意思很清楚：<em>最需要警惕的是第二种，它发生在一切看起来正常的时候</em>。</p>
+
+    <h3>第 8 讲　法国：转型浪潮里的第一艘泰坦尼克</h3>
+    <p>这一讲的位置很讲究。它不放在「成功案例」里，而放在「转型失败」的开头——因为法国大革命是所有现代转型的原型，也是所有转型幻觉的来源。</p>
+    <div class="info-grid two">
+      <div class="info-card">
+        <h4>它承诺了什么</h4>
+        <p>1789 年的口号把三件事绑在一起：自由、平等、博爱。它第一次证明，一个旧制度可以在几个月内被整体替换，而且替换者宣称自己代表普遍真理。</p>
+        <p>从那以后，每一次转型都带着这个原型的影子——包括它的乐观，也包括它的方法。</p>
+      </div>
+      <div class="info-card">
+        <h4>它付出了什么</h4>
+        <p>恐怖统治、内外战争、帝国、复辟，再到 1870 年之后才稳定下来的第三共和。从攻占巴士底到制度基本定型，用了将近一个世纪。</p>
+        <p>作者用它说明一个反直觉的判断：<b>转型的速度和转型的质量，常常是反向的。</b></p>
+      </div>
+    </div>
+    <div class="law-card">
+      <span class="law-k">这一讲的核心命题</span>
+      法国大革命真正的遗产，不是「自由平等博爱」这几个词，而是<b>一个方法论问题</b>：能不能一次性、整体性地、按理性蓝图重建一个社会？作者的答案偏向否定——不是因为她反对那些价值，而是因为历史反复显示，整体重建会把所有的中间组织一起铲平，剩下的只有原子化的个人和一个无限膨胀的国家。
+    </div>
+
+    <h3>第 9 讲　埃及：从春天到冬天</h3>
+    <p>埃及是全书最干净的一个「预期落空」样本。2011 年解放广场的场面被全球读成第三波的延续，两年后军方重新掌权，十年后回到起点附近。</p>
+    <div class="steps">
+      <div class="step">
+        <div class="step-l">结构前提</div>
+        <div class="step-r">军队不只是武装力量，它本身就是<b>一个经济集团</b>：握有大量企业、土地与特许经营权。任何触动它的改革，等于同时触动一个利益集团和一支军队。</div>
+      </div>
+      <div class="step">
+        <div class="step-l">组织落差</div>
+        <div class="step-r">广场上能聚集几十万人，但<b>没有能接手的组织</b>。唯一有基层网络的是穆兄会，而它的组织能力恰恰让世俗派与军方都恐惧——于是联盟在胜利之后立刻瓦解。</div>
+      </div>
+      <div class="step">
+        <div class="step-l">经济约束</div>
+        <div class="step-r">高补贴、高失业、粮食依赖进口。新政府无论谁上台，第一件事都是去谈外援，而外援附带的条件会立刻消耗它的民意基础。</div>
+      </div>
+      <div class="step">
+        <div class="step-l">结果</div>
+        <div class="step-r">选举赢了，执政失败，秩序崩坏，军方以「恢复秩序」的名义回归，并获得了相当一部分民众的真实支持——这一点最值得记住：<b>威权的回归常常是被请回来的，不只是被夺回来的。</b></div>
+      </div>
+    </div>
+    <p class="note">本节的四步拆解是按第 9 讲的论证顺序归纳的；讲中另有大量现场细节与人物，此处只保留结构。</p>
+  </section>
+
+  <section class="section" id="land">
+    <h2><span class="no">05</span>第 2 章下：同一波浪潮，三种结局</h2>
+    <p class="lead">南非软着陆、印度「不管用」、伊拉克秩序归零——三个案例放在一起，答案就浮出来了：<strong>转型成败的分水岭不在「要不要换」，而在换的时候，国家能力、社会共识、经济基础这三样还剩多少。</strong></p>
+
+    <h3>第 10 讲　南非：为什么能软着陆</h3>
+    <p>南非的难点在纸面上是无解的：种族隔离持续了四十六年，压迫是有名有姓的，仇恨是可以精确计算的。按常理，这样的国家转型应该血流成河。它没有。</p>
+    <div class="quad">
+      <div class="quad-c">
+        <div class="quad-n">01</div>
+        <div class="quad-t">精英之间有一份「都不说出口的账」</div>
+        <div class="quad-d">白人掌握经济与军队，黑人掌握人数与道义。双方都算得清：硬打，白人会失去一切，黑人会得到一个废墟。于是谈判成了双方的最优解，而不是高尚选择。</div>
+        <div class="quad-x">这是<em>精英协定转型</em><button class="gloss" onclick="openModal('pacted')" aria-label="术语：精英协定转型">?</button>的典型结构：不是和解，是互相威慑下的交易。</div>
+      </div>
+      <div class="quad-c">
+        <div class="quad-n">02</div>
+        <div class="quad-t">真相换赦免，而不是正义换胜利</div>
+        <div class="quad-d">真相与和解委员会的设计很冷酷：说出全部事实，换取不起诉。受害者得到了「知道」，施害者得到了「安全」，社会得到了「可以继续过下去」。</div>
+        <div class="quad-x">代价是明确的：多数暴行的实施者没有被惩罚。作者没有替这个代价辩护，只是把它摆出来。</div>
+      </div>
+      <div class="quad-c">
+        <div class="quad-n">03</div>
+        <div class="quad-t">经济没有崩，是因为没有动产权</div>
+        <div class="quad-d">新政府没有搞大规模国有化，保留了市场经济的基本框架，同时用财政转移支付扩大公共服务。这安抚了资本，也给了底层可见的改善。</div>
+        <div class="quad-x">代价同样明确：经济结构没变，不平等被延续下来，二十多年后仍是全球基尼系数最高的国家之一。</div>
+      </div>
+      <div class="quad-c">
+        <div class="quad-n">04</div>
+        <div class="quad-t">国家机器是完整的</div>
+        <div class="quad-d">这是最容易被忽略的一条。南非交接时，税务、警察、法院、地方政府都在运转，只是换了主人。国家没有先碎掉。</div>
+        <div class="quad-x">对比伊拉克：国家先碎，再谈制度，顺序错了就什么都没了。</div>
+      </div>
+    </div>
+
+    <h3>第 11—12 讲　印度：民主为什么「不管用」</h3>
+    <p>这一讲要处理的问题最尖锐：印度从 1947 年起就有选举、有新闻自由、有司法独立，为什么大量的公共品仍然供给不足？</p>
+    <div class="chain">
+      <div class="chain-item">
+        <div class="chain-n">1</div>
+        <div>
+          <div class="chain-t">社会分裂先于政治竞争</div>
+          <div class="chain-d">种姓、宗教、语言、地域，把选民切成一层层小格子。政党的最优策略不是「提出更好的公共政策」，而是「把自己那个格子的人口动员到投票站」。</div>
+        </div>
+      </div>
+      <div class="chain-item">
+        <div class="chain-n">2</div>
+        <div>
+          <div class="chain-t">于是庇护主义<button class="gloss" onclick="openModal('patronage')" aria-label="术语：庇护主义">?</button>成了理性选择</div>
+          <div class="chain-d">既然比不出政策，就比谁给的好处更具体：一份工作、一口井、一次救济。选民投的是<b>恩惠的可靠性</b>，不是治理的能力。问责链条从「你有没有把事办好」退化成「你有没有照顾到我」。</div>
+        </div>
+      </div>
+      <div class="chain-item">
+        <div class="chain-n">3</div>
+        <div>
+          <div class="chain-t">国家能力跟不上这个游戏</div>
+          <div class="chain-d">征税能力弱、基层官僚薄、执法到不了村。于是地方实力派填补了真空，而他们恰恰是庇护网络里的关键节点——能力越弱，庇护越重要，形成闭环。</div>
+        </div>
+      </div>
+      <div class="chain-item">
+        <div class="chain-n">4</div>
+        <div>
+          <div class="chain-t">结论：不是「民主不管用」</div>
+          <div class="chain-d">作者的判断是：这叫<b>低能力下的高问责</b>。选票能换掉人，但换不来能力。把这种困境归因于制度类型，等于把一个国家建构问题误读成了意识形态问题。</div>
+        </div>
+      </div>
+    </div>
+
+    <h3>第 13 讲　伊拉克：铁腕强人是救星？</h3>
+    <p>这一讲的标题是问句，因为它确实是个两难。2003 年之后，伊拉克发生的事可以概括成一句话：<em>旧秩序被拆掉了，新秩序没有长出来，中间的那段空白由暴力填满。</em></p>
+    <ul class="signal">
+      <li>解散军队与清除复兴党成员，等于一夜之间让几十万有武器、有组织经验、有怨恨的人失业。</li>
+      <li>教派与族群身份迅速成为唯一可靠的组织资源，因为其他组织形式都被拆掉了。</li>
+      <li>外部援助经济制造了一个新的分配中心，谁控制它谁就有权力，于是争夺从议会转向了爆炸现场。</li>
+      <li>等暴力成为日常，民众对「秩序」的渴望会超过对「自由」的渴望，铁腕人物便重新获得了民意土壤。</li>
+    </ul>
+    <div class="callout">
+      <div class="callout-t">这一讲真正在说什么</div>
+      它不是在论证「强人政治好」。它是在说：<b>当国家能力归零，任何制度设计都失去着力点。</b>顺序问题比选项问题更致命——先要有一个能垄断暴力的国家，才谈得上这个国家该被谁约束。
+    </div>
+
+    <h3>五个案例放在同一张表上</h3>
+    <div class="table-scroll">
+      <table class="extension">
+        <thead><tr><th class="nw">案例</th><th>转型前的国家能力</th><th>关键变量</th><th>结局</th></tr></thead>
+        <tbody>
+          <tr><td class="nw">法国</td><td>强，但财政与合法性双危机</td><td>整体重建、无中间组织、外部战争</td><td>近一个世纪才稳定，代价极高</td></tr>
+          <tr><td class="nw">埃及</td><td>中，军队是独立的经济体</td><td>军队利益、组织缺位、补贴型经济</td><td>回到强人政治，且获部分民意支持</td></tr>
+          <tr><td class="nw">南非</td><td>较强，机器完整</td><td>精英互慑、真相换赦免、保产权</td><td>软着陆，但不平等被延续</td></tr>
+          <tr><td class="nw">印度</td><td>弱，基层薄</td><td>社会分裂、庇护主义、弱征税</td><td>制度稳定，治理绩效长期偏低</td></tr>
+          <tr><td class="nw">伊拉克</td><td>被外力归零</td><td>解散军队、教派动员、援助经济</td><td>秩序真空，暴力填满</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="note">表内「国家能力」一栏是按全书叙述做的定性判断，不是量化评分；各案例的具体年份与数据请核对原书第 2 章。</p>
+  </section>
+
+  <section class="section" id="state">
+    <h2><span class="no">06</span>第 3 章上：先把「国家」这件事说清楚</h2>
+    <p class="lead">全书的重心在这里。作者用了一个很狠的开场：不讲理论，先讲墨西哥——一个贩毒集团比政府更像政府的国家。<strong>因为「国家」这个词我们太熟了，熟到忘了它其实是一项成就，不是一件自然物。</strong></p>
+
+    <h3>第 14 讲　从墨西哥的毒贩说起</h3>
+    <p>在墨西哥的部分地区，居民遇到事情先找谁？不是警察。毒贩集团提供治安、裁决纠纷、给穷人发钱、修路修教堂，甚至在自己控制的区域里维持一种粗暴但可预期的秩序。政府在这些地方不是「坏政府」，而是<em>不在场</em>。</p>
+    <p>这一讲真正在做的，是把韦伯式国家<button class="gloss" onclick="openModal('weberstate')" aria-label="术语：韦伯式国家">?</button>的定义拆开来看：</p>
+    <div class="info-grid">
+      <div class="info-card">
+        <h4>疆域</h4>
+        <p>国家必须对应一块明确的空间。没有疆域的组织是流亡团体，不是国家。</p>
+        <p class="kv">对应问题：边界能不能守住</p>
+      </div>
+      <div class="info-card">
+        <h4>垄断</h4>
+        <p>在这块空间内，只有它能合法地使用暴力。其他持枪者要么被消灭，要么被收编。</p>
+        <p class="kv">对应问题：还有谁能开枪</p>
+      </div>
+      <div class="info-card">
+        <h4>合法</h4>
+        <p>这种垄断被相当一部分人<em>认可</em>，而不只是被恐惧。合法性可以来自传统、来自选举、来自绩效。</p>
+        <p class="kv">对应问题：为什么该听你的</p>
+      </div>
+    </div>
+    <p>三者缺一，就会出现一种奇怪的混合物：有枪但不合法的是黑帮，合法但没枪的是纸面政府，有枪也合法但守不住边界的，是一个正在失败的国家。<span class="kv">墨西哥的例子之所以好用，是因为它让「垄断暴力」这个抽象说法变成了具体画面。</span></p>
+
+    <h3>第 15 讲　为什么要「重新带回国家」</h3>
+    <p>这一讲是学术史，但读法可以很实用：它解释了为什么过去六十年，发展理论会来回摆动。</p>
+    <div class="steps">
+      <div class="step">
+        <div class="step-l">1950—60 年代</div>
+        <div class="step-r"><b>现代化理论。</b>认为发展是一条必经的台阶，国家是推动者。政策建议是「规划」——建工厂、修基建、搞进口替代。</div>
+      </div>
+      <div class="step">
+        <div class="step-l">1970 年代</div>
+        <div class="step-r"><b>依附论与拉美经验。</b>发现搞了二十年规划还是穷，于是把原因归于外部结构：中心与边缘的不平等交换。国家从解药变成共谋。</div>
+      </div>
+      <div class="step">
+        <div class="step-l">1980 年代</div>
+        <div class="step-r"><b>新自由主义。</b>结论反转：国家本身就是问题。政策建议是收缩——私有化、放松管制、削减开支，即「华盛顿共识」。</div>
+      </div>
+      <div class="step">
+        <div class="step-l">1990 年代后</div>
+        <div class="step-r"><b>国家中心主义的回归。</b>转型国家的经验显示：国家退得太快，市场根本长不出来。于是研究重新转向「国家能力」本身——这就是作者说的「带回国家」。</div>
+      </div>
+    </div>
+    <div class="law-card">
+      <span class="law-k">这一讲的真正结论</span>
+      不是「大政府好」或「小政府好」，而是<b>争论的变量选错了</b>。真正决定结果的是「国家有没有能力做它宣称要做的事」，以及「这个能力被用来做什么、被谁约束」。前者问大小，后者问质量——后者才是关键。
+    </div>
+  </section>
+
+  <section class="section" id="war">
+    <h2><span class="no">07</span>第 3 章中：能力是从哪儿长出来的</h2>
+    <p class="lead">既然国家能力这么重要，那它是怎么来的？作者给了两条路，都不是设计出来的：<strong>一条是战争逼出来的，一条是考试考出来的。</strong>一条靠外部压力，一条靠内部理性化。</p>
+
+    <h3>第 16 讲　战争：最不体面的那个来源</h3>
+    <p>蒂利的命题可以浓缩成一句话：<em>战争制造国家</em><button class="gloss" onclick="openModal('bellicist')" aria-label="术语：战争制造国家">?</button>，国家制造战争。逻辑链条非常朴素——</p>
+    <div class="chain">
+      <div class="chain-item">
+        <div class="chain-n">1</div>
+        <div>
+          <div class="chain-t">要打仗，先要钱</div>
+          <div class="chain-d">常备军、火炮、要塞都是持续开支。靠王室领地收入根本不够，必须借债和征税。</div>
+        </div>
+      </div>
+      <div class="chain-item">
+        <div class="chain-n">2</div>
+        <div>
+          <div class="chain-t">要征税，先要能数清人和地</div>
+          <div class="chain-d">于是有了人口登记、土地清册、户籍、税务官僚。这些机构今天看是治理基础，当年是战争的副产品。</div>
+        </div>
+      </div>
+      <div class="chain-item">
+        <div class="chain-n">3</div>
+        <div>
+          <div class="chain-t">要借债，先要有信用</div>
+          <div class="chain-d">能按时还本付息的政府才能持续借到钱。这倒逼出预算制度、审计、议会监督——问责的一部分，最初是债权人的要求。</div>
+        </div>
+      </div>
+      <div class="chain-item">
+        <div class="chain-n">4</div>
+        <div>
+          <div class="chain-t">战争结束后，这套机器留下了</div>
+          <div class="chain-d">打仗时建的官僚系统、税制、国债市场，在和平年代继续运转，转去做修路、办学、防疫。能力被保留，用途被更换。</div>
+        </div>
+      </div>
+    </div>
+    <p>这个解释让人不太舒服，因为它把现代国家的起源归给了暴力而不是启蒙。但作者的用法很克制：她不是在赞美战争，而是在指出一个<strong>历史的偶然</strong>——欧洲恰好在一个竞争激烈、谁也吞并不了谁的地理格局里，打了几百年，于是被反复锻造。<span class="kv">换个地理条件，同样的结果未必出现。</span></p>
+
+    <h3>第 17 讲　文官制<button class="gloss" onclick="openModal('meritocracy')" aria-label="术语：文官制">?</button>：另一条更安静的路</h3>
+    <p>如果战争路径是「被外部压力砸出来的」，文官制这条就是「被内部理性算出来的」。它的核心只有一句话：<em>把人事从私人关系里拔出来。</em></p>
+    <div class="info-grid">
+      <div class="info-card">
+        <h4>中国科举：最早的规模化尝试</h4>
+        <p>用考试代替门第与举荐，让官员的选拔标准变成可公开、可重复、可预期的。它的直接效果不是「选出最聪明的人」，而是<b>切断了世族对官职的垄断</b>，让中央能直接对人。</p>
+        <p class="kv">代价：考的内容与治理需要脱节</p>
+      </div>
+      <div class="info-card">
+        <h4>英国 1854：从任命到考试</h4>
+        <p>《诺斯科特—特里维廉报告》主张公开竞争考试、按功绩晋升、政治中立。此前官职是 patronage 的奖品，此后变成一种职业。</p>
+        <p class="kv">推动力：效率焦虑，不是道德觉醒</p>
+      </div>
+      <div class="info-card">
+        <h4>美国 1883：被刺杀逼出来的改革</h4>
+        <p>加菲尔德总统被一个求官未遂的人刺杀，直接催生《彭德尔顿法》，建立功绩制。此前的「分赃制」让每换一次总统，整个邮政系统就换一批人。</p>
+        <p class="kv">共同点：都是危机后的补丁</p>
+      </div>
+    </div>
+    <div class="callout">
+      <div class="callout-t">两条路的共同点，比差异更重要</div>
+      战争路径和文官路径看起来毫不相干，但它们做的是同一件事：<b>把「谁有权做什么」从个人关系里剥离出来，变成一套非人格化的规则。</b>这就是韦伯说的理性化。国家能力真正的内核，不是有钱有枪，是「换了人，机器还转」。
+    </div>
+  </section>
+
+  <section class="section" id="usa">
+    <h2><span class="no">08</span>第 3 章下：美国例外，与阿富汗的瓶颈</h2>
+    <p class="lead">这一组是全书最好的对照实验：一个是<strong>能力藏在「小政府」叙事背后的强国</strong>，一个是<strong>被外部按图纸重建却始终建不起来的国家</strong>。两者说明同一件事——国家能力不能外包，也不能速成。</p>
+
+    <h3>第 18—19 讲　美国：另类道路</h3>
+    <p>美国的悖论在于：它有一整套「怀疑政府」的意识形态，却拥有极强的实际执行能力。作者的解释是，美国走了一条与欧洲完全不同的建构路径。</p>
+    <div class="info-grid two">
+      <div class="info-card">
+        <h4>它先有社会，后有国家</h4>
+        <p>殖民地时期就形成了较强的地方自治、教会、社团、报纸。建国时面临的不是「如何建立秩序」，而是「如何不压制已有的秩序」。所以它的国家建构从一开始就是<b>受限的</b>：联邦制、分权、州权，都是防中央的设计。</p>
+      </div>
+      <div class="info-card">
+        <h4>它的能力藏在别处</h4>
+        <p>看不到欧洲式的强官僚，但看得到：全球最强的征税机构（国税局）、最强的军事投送能力、最强的科研资助体系、最强的金融监管触角。这些能力是在战争、危机与大萧条中一层层叠上去的，不是一次设计出来的。</p>
+      </div>
+    </div>
+    <p>所以「美国是小政府」这个说法只对了一半。准确的说法是：<em>它在意识形态上怀疑国家，在实践上不断给国家加工具</em>。每一次危机——内战、大萧条、二战、冷战、金融危机——都留下了一层新机构。这些机构平时争议极大，危机时无人反对。</p>
+
+    <h3>第 20 讲　阿富汗：国家建构的瓶颈</h3>
+    <p>阿富汗是全书最沉重的一讲。二十年、上万亿美元、多国部队、成体系的援助，最后的结果是原有的政权在数周内瓦解。作者没有把它写成「谁失败了」，而是拆成几层结构性障碍：</p>
+    <ul class="signal">
+      <li><strong>地理。</strong>山地与部落结构让中央权力的投送成本极高，地方权威本来就比中央更实在。</li>
+      <li><strong>援助经济。</strong>当国家收入主要来自外部援助而不是本国税收，政府就不必向本国民众负责——它向捐助方负责。这条直接摧毁了问责的根基。</li>
+      <li><strong>庇护网络被加固。</strong>援助资金必须通过地方实力派落地，于是外部资源反而强化了那些本就阻碍中央集权的结构。</li>
+      <li><strong>时间尺度错配。</strong>欧洲的国家建构用了几百年，外部干预给的窗口是几年。用项目周期去做文明尺度的工程，注定只留下表层建筑。</li>
+      <li><strong>合法性来源外部化。</strong>一个靠外国军队维持的政权，在民族主义叙事里天然是脆弱的，一旦外军撤离，合法性随之抽空。</li>
+    </ul>
+    <div class="quote-block">
+      国家能力不能外包，也不能速成。它是税收、战争、官僚、时间一起长出来的东西。
+      <span class="quote-src">对第 3 章第 16—20 讲论证的归纳，非原书原文</span>
+    </div>
+    <p class="note">阿富汗一节的五条障碍按原书叙述结构归纳；作者在这一讲另有对具体政策失误的讨论，篇幅所限未逐条照录。</p>
+  </section>
+  <section class="section" id="culture">
+    <h2><span class="no">09</span>第 4 章上：观念的水位与泰国的困局</h2>
+    <p class="lead">制度可以一夜之间写进宪法，观念不行。这一章讲的是那个更慢、更黏、更不听话的变量。<strong>韩国说明观念可以先于制度，泰国说明观念可以卡住制度。</strong></p>
+
+    <h3>第 21 讲　韩国：观念的水位先涨，制度才溢出</h3>
+    <p>作者用电影做入口——不是把它当艺术，是当<em>社会心态的取样</em>。《华丽的假期》重述光州，《辩护人》讲一个税务律师如何被卷进政治审判。这类片子能在主流院线大规模上映并引发讨论，本身就是一件政治事实。</p>
+    <div class="steps">
+      <div class="step">
+        <div class="step-l">1980 年代</div>
+        <div class="step-r">威权政府靠经济增长换合法性，同时严格管控校园、媒体、工会。光州事件被彻底封锁，官方叙事与民间记忆分裂。</div>
+      </div>
+      <div class="step">
+        <div class="step-l">1987 年</div>
+        <div class="step-r">六月民主运动。转折点不是某一次镇压失败，而是<b>中产阶层上街</b>——当经济受益者也开始要求政治权利，政权的社会基础断裂。随后是直选制改革。</div>
+      </div>
+      <div class="step">
+        <div class="step-l">1990 年代后</div>
+        <div class="step-r">民主化之后的二十年，才是观念真正追上来的时候：清算历史、审判前总统、电影与文学大规模重述创伤。制度先变，记忆后补。</div>
+      </div>
+      <div class="step">
+        <div class="step-l">读法提示</div>
+        <div class="step-r">这一讲最容易被误读成「文化决定论」。作者的意思更细：<b>观念水位决定了制度能长到多高，但制度的变化又会反过来抬升水位</b>，是双向的。</div>
+      </div>
+    </div>
+
+    <h3>第 22 讲　泰国：有选举，没有民主文化</h3>
+    <p>泰国是全书最锋利的一个反例。它有选举、有政党、有相对自由的媒体，却反复在「选举—抗议—司法介入—政变—再选举」之间循环。作者的诊断是：<em>缺的不是程序，是民主文化</em><button class="gloss" onclick="openModal('civicculture')" aria-label="术语：民主文化">?</button><em>——程序能被接受的心理基础。</em></p>
+    <div class="quad">
+      <div class="quad-c">
+        <div class="quad-n">问题一</div>
+        <div class="quad-t">输的一方不认账</div>
+        <div class="quad-d">选举的前提是「我可能输，输了我也接受」。泰国的问题在于，城市中产与农村多数各自认为对方「不配执政」——一旦对方赢了，结论不是「我们政策没说服人」，而是「选民被收买了」。</div>
+        <div class="quad-x">于是每一次选举的结果，都被另一半人当成需要纠正的错误。</div>
+      </div>
+      <div class="quad-c">
+        <div class="quad-n">问题二</div>
+        <div class="quad-t">把司法和军队当仲裁者</div>
+        <div class="quad-d">当政治僵局无法在选举内解决，双方都去请「中立机构」出手。法院解散政党、军队发动政变，都被当成恢复秩序的手段——这等于每次都确认：选票不是最终裁决。</div>
+        <div class="quad-x">循环一旦形成，每转一圈就削弱一次选举的权威。</div>
+      </div>
+      <div class="quad-c">
+        <div class="quad-n">问题三</div>
+        <div class="quad-t">城乡裂痕被政治化</div>
+        <div class="quad-d">曼谷与北部东北部的利益结构长期不同，补贴政策（如大米收购）把这条裂痕直接翻译成选票动员。经济诉求一旦绑上身份，让步就变成了背叛。</div>
+        <div class="quad-x">对应全书主题：分配冲突可以谈判，身份冲突很难。</div>
+      </div>
+      <div class="quad-c">
+        <div class="quad-n">作者的结论</div>
+        <div class="quad-t">民主文化是三个习惯</div>
+        <div class="quad-d">相信参与有用、容忍反对派存在、拒绝用暴力或非民选机构解决分歧。这三条都不是法律能规定的，只能靠时间与反复的实践养成。</div>
+        <div class="quad-x">它买不到，也急不得——这是全书最不讨喜的一句话。</div>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" id="evil">
+    <h2><span class="no">10</span>第 4 章中：恶真的平庸吗</h2>
+    <p class="lead">这一讲是全书唯一正面处理「人为什么会作恶」的地方。作者的立场很明确：<strong>不要急着把恶归给某一类人，那样最省事，也最危险。</strong>因为一旦恶被归给「他们」，我们就不必检查自己站在什么位置上。</p>
+
+    <h3>阿伦特看到的那个人</h3>
+    <p>1961 年，阿伦特旁听耶路撒冷对艾希曼的审判。她预期看到一个怪物，看到的是一个努力升职的中层官僚：说话爱用套话，反复引用康德，声称自己「只是执行命令」。</p>
+    <p>她提出的说法是<em>恶的平庸性</em><button class="gloss" onclick="openModal('banality')" aria-label="术语：恶的平庸性">?</button>。请注意，这个说法常被误读成两句错话：不是说「恶很普通所以情有可原」，也不是说「人人都可能变成纳粹」。它说的是一件更精确的事：<strong>极端之恶可以由一个不残忍、不疯狂、只是停止思考的人执行。</strong>他把自己的判断外包给了流程，于是免除了自己的责任。</p>
+
+    <div class="quote-block">
+      恶的平庸性，指的是不思考。不是动机的缺乏，是判断的缺席。
+      <span class="quote-src">对阿伦特原意的概括，非原书引文</span>
+    </div>
+
+    <h3>「暴民考古学」：把情境拆开看</h3>
+    <p>作者把社会心理学的经典实验放进来，作为「情境力量」的证据：</p>
+    <div class="info-grid">
+      <div class="info-card">
+        <h4>米尔格拉姆的服从实验</h4>
+        <p>普通人在权威指令下，会持续对陌生人施加自己认为危险的电击。关键变量不是人格，是<em>情境</em>：有没有权威在场、有没有同伴反抗、责任是否被转移。</p>
+        <p class="kv">结论：服从是一种被设计出来的行为</p>
+      </div>
+      <div class="info-card">
+        <h4>斯坦福监狱实验</h4>
+        <p>学生被随机分成看守与囚犯，几天内就出现了系统性的羞辱与虐待。它长期被当作「角色塑造人性」的铁证。</p>
+        <p class="kv">注意：这项研究的方法与结论在 2018 年后受到严重质疑</p>
+      </div>
+      <div class="info-card">
+        <h4>这本书的用法</h4>
+        <p>作者引这些实验，重点不在「人性本恶」，而在<b>制度设计</b>：当一个人被放进一个允许他施暴、又不要求他负责的位置，施暴的概率会显著上升。</p>
+        <p class="kv">落点：防恶靠结构，不靠道德</p>
+      </div>
+    </div>
+    <div class="callout">
+      <div class="callout-t">我在这一节加的一个提醒</div>
+      斯坦福监狱实验在 2018 年之后被查出存在<b>实验者引导与数据选择性使用</b>的问题，重复性也存疑；米尔格拉姆实验的伦理与数据同样有争议。作者的论证并不依赖单一实验，但如果要引用具体数字，需要按心理学当前的重复性危机打折。这一点写进了本书的局限清单。
+    </div>
+  </section>
+
+  <section class="section" id="civ">
+    <h2><span class="no">11</span>第 4 章下：文明冲突，一个过时的预言</h2>
+    <p class="lead">亨廷顿 1993 年那篇文章是冷战结束后流传最广的预言：未来的冲突线不在意识形态，而在文明断层。<strong>作者的态度不是全盘否定，而是做了一个更细的检验：这个预言在哪些地方成立，在哪些地方彻底错了。</strong></p>
+
+    <h3>预言说了什么</h3>
+    <p><em>文明冲突论</em><button class="gloss" onclick="openModal('clash')" aria-label="术语：文明冲突论">?</button>的核心是三条：第一，冷战后的世界会按文明（西方、伊斯兰、儒家、印度、东正教等）重新集结；第二，断层线上的冲突会成为主要冲突形式；第三，文明之间缺少共同的价值基础，因此难以通过制度安排化解。</p>
+
+    <h3>作者的三点反驳</h3>
+    <div class="chain">
+      <div class="chain-item">
+        <div class="chain-n">1</div>
+        <div>
+          <div class="chain-t">统计上，文明内部的暴力远多于文明之间</div>
+          <div class="chain-d">二十世纪后半段最惨烈的战争，多数发生在同一文明内部：两伊战争、越柬战争、非洲大湖区的冲突、南斯拉夫解体。用「文明断层」去解释，解释力反而不如看政权类型与资源争夺。</div>
+        </div>
+      </div>
+      <div class="chain-item">
+        <div class="chain-n">2</div>
+        <div>
+          <div class="chain-t">「文明」这个单位本身是模糊的</div>
+          <div class="chain-d">边界怎么划？同一宗教内部的分裂常常比跨宗教更深（逊尼与什叶、天主教与新教）。把几亿人压缩成一个「文明」，是为了叙事的整齐，付出了分析的精度。</div>
+        </div>
+      </div>
+      <div class="chain-item">
+        <div class="chain-n">3</div>
+        <div>
+          <div class="chain-t">预言有自我实现的风险</div>
+          <div class="chain-d">当你按文明划线去组织政策、部署军队、分配援助，你就在制造你所预测的那个世界。这一点是作者最在意的：<b>描述世界的理论，会反过来塑造世界。</b></div>
+        </div>
+      </div>
+    </div>
+    <p>但作者也没有把话说满。她承认，身份政治在过去二十年确实在上升，宗教动员在很多地区重新成为有效的组织方式。准确的说法是：<em>文明不是冲突的原因，但文明的语汇正在被大量借用来动员冲突。</em></p>
+  </section>
+
+  <section class="section" id="economy">
+    <h2><span class="no">12</span>第 5 章：两个拉美，两种结局</h2>
+    <p class="lead">智利和委内瑞拉是全书最漂亮的一组对照。两国都资源丰富、都经历过强人、都在拉美、都在二十世纪后期做了激进的经济选择。结果一个是「转型后仍然繁荣」，一个是「把一个富裕国家毁掉」。<strong>差别不在运气，在政策顺序。</strong></p>
+
+    <h3>第 26 讲　智利：皮诺切特之后</h3>
+    <p>智利的故事最容易被两边各取一半。左派记住皮诺切特的酷刑与失踪者，右派记住经济增长与私有化。<span class="kv">作者的处理方式是：两半都要，因为漏掉任何一半，教训就变成宣传。</span></p>
+    <div class="info-grid two">
+      <div class="info-card">
+        <h4>威权时期做了什么</h4>
+        <p>1973 年政变后，一批在芝加哥大学受训的经济学家推行市场化改革：私有化、开放贸易、放松管制、建立私人养老金。通胀被压下去，经济在八十年代中后期高速增长。</p>
+        <p>代价是人权记录极其恶劣，且改革的成本由底层承担——养老金私有化的转轨成本、失业、贫困扩大。</p>
+      </div>
+      <div class="info-card">
+        <h4>民主化之后做了什么</h4>
+        <p>1990 年和平交权后，中左翼政府没有推翻经济框架，而是<b>在框架内做再分配</b>：提高最低工资、扩大教育与医疗支出、用铜矿收入的稳定基金平抑周期。</p>
+        <p>结果是：二十年里贫困率大幅下降，同时保持了增长。这是全书唯一被当作「正面样本」的完整链条。</p>
+      </div>
+    </div>
+    <div class="law-card">
+      <span class="law-k">智利真正教会的事</span>
+      不是「威权能搞经济」，也不是「新自由主义有效」。是<b>政策可以被继承，而不必被推翻</b>——新政府把上一任的增长框架留下来，只改分配那一半。这种「部分继承」的能力，比任何单一政策都稀缺。
+    </div>
+
+    <h3>第 27 讲　委内瑞拉：如何毁掉一个国家</h3>
+    <p>这一讲的标题是操作手册式的，内容也确实是按顺序拆的。理解它的关键是记住一个时间差：<em>毁掉一个国家不需要一次灾难，只需要一系列在当时都有道理的决定。</em></p>
+    <div class="steps">
+      <div class="step">
+        <div class="step-l">第一步</div>
+        <div class="step-r"><b>把国家收入绑在单一商品上。</b>石油占出口的绝大多数，油价高时一切都很宽裕，于是没有人有动力去建别的产业。这是<em>资源诅咒</em><button class="gloss" onclick="openModal('resource')" aria-label="术语：资源诅咒">?</button>的起点。</div>
+      </div>
+      <div class="step">
+        <div class="step-l">第二步</div>
+        <div class="step-r"><b>用油价红利扩张福利，而不建制度。</b>补贴、免费医疗队、加勒比石油计划——都真实改善了底层生活，也真实地让支持率与油价绑死。</div>
+      </div>
+      <div class="step">
+        <div class="step-l">第三步</div>
+        <div class="step-r"><b>价格管制。</b>为了压通胀，对食品与基本品限价。结果生产无利可图，本国农业与制造业萎缩，货架靠进口填。</div>
+      </div>
+      <div class="step">
+        <div class="step-l">第四步</div>
+        <div class="step-r"><b>国有化与征收。</b>把石油、电力、电信收归国有，驱逐外资技术团队。产量开始下滑，而福利开支不能降——政治承诺已经许出去了。</div>
+      </div>
+      <div class="step">
+        <div class="step-l">第五步</div>
+        <div class="step-r"><b>印钞。</b>油价下跌后，缺口只能靠央行填。通胀从两位数到三位数再到失控，货币事实性失效，人们开始用美元、用物物交换。</div>
+      </div>
+      <div class="step">
+        <div class="step-l">结果</div>
+        <div class="step-r">一个曾经是拉美最富的国家，出现大规模外流、营养不良与公共服务崩溃。<b>整个过程里，每一步都有短期的合理性，唯独没有一步在问：这个安排能撑过下一次油价下跌吗。</b></div>
+      </div>
+    </div>
+
+    <h3>第 28—29 讲　不平等的幽灵</h3>
+    <p>这两讲把镜头从国别拉到全球趋势。核心事实是：过去四十年，全球范围的<em>国家间</em>不平等在下降（因为中国、印度等大型经济体增长），而多数国家<em>内部</em>的不平等在上升。</p>
+    <p>皮凯蒂的不等式<button class="gloss" onclick="openModal('piketty')" aria-label="术语：资本回报率">?</button>（资本回报率长期高于增长率）是这一节的骨架。作者的态度是：不平等是市场机制的默认产物，会被战争、革命、高税收打断，而和平年代缺少这类打断机制。所以它不是「政策失误的意外」，而是「默认设置的结果」。</p>
+    <div class="callout">
+      <div class="callout-t">这一章为什么放在最后</div>
+      因为分配问题最能检验前四章的所有工具：它需要国家有能力征税（第 3 章）、需要问责机制把钱用到实处（第 1 章）、需要社会共识接受再分配（第 4 章）、需要避免资源型经济的陷阱（第 5 章）。<b>全书到这里才收口。</b>
+    </div>
+  </section>
+
+  <section class="section" id="end">
+    <h2><span class="no">13</span>第 30 讲：政治的可能与不可能</h2>
+    <p class="lead">最后一讲没有新案例，只有三句话。它们看起来平淡，但读过前面二十九讲之后再读，分量完全不同。</p>
+
+    <div class="chain">
+      <div class="chain-item">
+        <div class="chain-n">1</div>
+        <div>
+          <div class="chain-t">政治是有边界的</div>
+          <div class="chain-d">它能决定权力怎么分配、规则怎么制定，但它改不了地理、改不了人口结构、改不了经济增长的长期约束。指望政治解决一切，会导向两种失败：一种是无限放大政治的承诺，一种是彻底否定政治的价值。</div>
+        </div>
+      </div>
+      <div class="chain-item">
+        <div class="chain-n">2</div>
+        <div>
+          <div class="chain-t">政治是有能动性的</div>
+          <div class="chain-d">同样条件的国家，走了完全不同的路。智利与委内瑞拉、南非与津巴布韦、韩国与朝鲜——如果结构决定一切，这些对照就不该存在。<b>所以说「没办法」，通常是在为不作为找理由。</b></div>
+        </div>
+      </div>
+      <div class="chain-item">
+        <div class="chain-n">3</div>
+        <div>
+          <div class="chain-t">比较是为了定位，不是为了排名</div>
+          <div class="chain-d">看完三十个国家，最该变化的不是「我知道谁好谁坏」，而是「我知道自己在哪个位置上、周边有哪些真实可走的方向」。这就是书名说的那门艺术：在诸多可能中，认出哪些是真的可能。</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="table-scroll">
+      <table class="matrix">
+        <thead><tr><th class="nw">维度</th><th>政治能做的</th><th>政治做不到的</th></tr></thead>
+        <tbody>
+          <tr><td class="nw">秩序</td><td>建立垄断暴力的机构、提供基本安全</td><td>在没有财政基础时凭空维持秩序</td></tr>
+          <tr><td class="nw">经济</td><td>改变激励结构、投资公共品、再分配</td><td>跳过生产能力直接变富</td></tr>
+          <tr><td class="nw">观念</td><td>通过教育与符号塑造长期心态</td><td>在一代人内改写深层价值</td></tr>
+          <tr><td class="nw">转型</td><td>设计规则、安排顺序、控制节奏</td><td>保证结果，或跳过长时段的消化</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="note">此表按第 30 讲的论述结构归纳，原书未以此形式列出。</p>
+  </section>
+
+  <section class="section" id="quotes">
+    <h2><span class="no">14</span>金句</h2>
+    <p class="lead">这本书的金句有个特点：真正好用的都是<strong>方法句</strong>，不是结论句。下面分两档——能核到明确出处的一档，按全书论证归纳的一档。</p>
+
+    <h3>能核到位置的</h3>
+    <div class="table-scroll">
+      <table class="extension">
+        <thead><tr><th>句子</th><th class="nw">出处</th><th>为什么值得记</th></tr></thead>
+        <tbody>
+          <tr><td>政治是可能性的艺术。</td><td class="nw">俾斯麦语，<br>本书书名与序言</td><td>全书的方法总纲：先承认有多种可能，再在可能中做选择。</td></tr>
+          <tr><td>比较产生冲击，冲击带来思考。</td><td class="nw">出版社内容简介</td><td>解释了为什么比较有效：它先制造不适，再逼出解释。</td></tr>
+          <tr><td>将熟悉的事物陌生化，将「此时此刻」和无数个「他时他刻」联系起来。</td><td class="nw">出版社内容简介</td><td>抽离与聚焦的另一种说法，比学术表述好记。</td></tr>
+          <tr><td>于差异中寻找规律，在浩瀚的可能性中理解我们自身。</td><td class="nw">出版社内容简介</td><td>全书的落点：比较的终点不是别人，是自己。</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h3>按全书论证归纳的（非原文）</h3>
+    <div class="table-scroll">
+      <table class="extension">
+        <thead><tr><th>归纳句</th><th>它在回应什么</th></tr></thead>
+        <tbody>
+          <tr><td>没有国家，就没有秩序；没有秩序，什么制度都长不出来。</td><td>回应「制度形式决定一切」的乐观</td></tr>
+          <tr><td>转型的速度和转型的质量，常常是反向的。</td><td>回应「越快越好」的激进主义</td></tr>
+          <tr><td>选票能换掉人，换不来能力。</td><td>回应「民主不管用」的误诊</td></tr>
+          <tr><td>威权的回归常常是被请回来的，不只是被夺回来的。</td><td>回应「人民一定反对独裁」的简化</td></tr>
+          <tr><td>防恶靠结构，不靠道德。</td><td>回应「恶人作恶」的人格归因</td></tr>
+          <tr><td>不平等是默认设置，不是意外故障。</td><td>回应「市场会自动修复分配」</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="section" id="limits">
+    <h2><span class="no">15</span>该打折扣的地方</h2>
+    <p class="lead">这本书质量很高，但它有明确的边界。下面八条里，前三条是<strong>体例决定的</strong>，中间三条是<strong>方法本身的</strong>，最后两条是<strong>我读的时候最想提醒的</strong>。</p>
+
+    <div class="limit-list">
+      <div class="limit-item">
+        <div class="limit-n">01</div>
+        <div class="limit-c">
+          <b>讲义体例：30 讲覆盖两百年全球政治</b>
+          <span>每讲平均十二三页，一个国家的转型往往只能讲一条主线。好处是门槛低、节奏好，代价是复杂度被压平——书里几乎每个案例，都还有一整柜专著在讲它的另一面。</span>
+        </div>
+      </div>
+      <div class="limit-item">
+        <div class="limit-n">02</div>
+        <div class="limit-c">
+          <b>案例选择偏向「戏剧性」</b>
+          <span>法国、埃及、伊拉克、委内瑞拉、阿富汗——都是大起大落、叙事张力足的样本。而大量「平庸地成功了」或「平庸地烂着」的国家几乎不出现。这会让读者高估转型的戏剧性，低估常态的沉闷。</span>
+        </div>
+      </div>
+      <div class="limit-item">
+        <div class="limit-n">03</div>
+        <div class="limit-c">
+          <b>两个维度是极简，不是完整</b>
+          <span>问责与能力之外，至少还缺法治水平、公民社会密度、国际环境、族群结构这几项。二维坐标好用的代价，是它会诱导你把复杂国家塞进四个格子里——作者自己提醒过，但读者很容易忘记。</span>
+        </div>
+      </div>
+      <div class="limit-item">
+        <div class="limit-n">04</div>
+        <div class="limit-c">
+          <b>时效：书成于 2021—2022 年</b>
+          <span>出版之后又发生了若干大事：阿富汗塔利班重新掌权（2021 年 8 月）、俄乌战争（2022 年 2 月）、多国选举争议与治理危机。第 20 讲对阿富汗的判断、第 1 章对「和平低点」的判断，都需要按后续事实重读。</span>
+        </div>
+      </div>
+      <div class="limit-item">
+        <div class="limit-n">05</div>
+        <div class="limit-c">
+          <b>「民主衰退」的度量本身有争议</b>
+          <span>自由之家、V-Dem、经济学人智库的指标体系不同，结论强度差别很大。有的指数把「媒体环境变差」算作倒退，有的只看选举是否举行。引用「全球民主连续第 N 年衰退」这类说法时，要看清是哪一家的尺子。</span>
+        </div>
+      </div>
+      <div class="limit-item">
+        <div class="limit-n">06</div>
+        <div class="limit-c">
+          <b>小样本比较，无法排除替代解释</b>
+          <span>五个国家、两个维度、一个结论——这种论证在方法论上属于「 illustrative comparison 」，作用是启发，不是证明。同样的案例，换一个理论框架（比如阶级、地缘、殖民遗产）也能讲通。它的价值在提供视角，不在确立因果。</span>
+        </div>
+      </div>
+      <div class="limit-item">
+        <div class="limit-n">07</div>
+        <div class="limit-c">
+          <b>从音频课到书，有两层转写损耗</b>
+          <span>本书源自看理想的音频节目。口语的特点是有现场感、有重复、有即兴类比；转成文字后，这些会变成「论证密度不足」或「例子讲得太细、结论给得太快」。个别段落读起来会有讲稿的节奏感。</span>
+        </div>
+      </div>
+      <div class="limit-item">
+        <div class="limit-n">08</div>
+        <div class="limit-c">
+          <b>作者的规范立场是清楚的，框架带着它</b>
+          <span>刘瑜是比较民主化领域的研究者，她的坐标系里「问责」被放在纵轴上，这本身就是一个价值排序。不是说这样不对——任何框架都有前见——而是读的时候要知道：<b>「什么算成功」这件事，已经被框架预设了一部分。</b>这也是为什么第 13 讲要用伊拉克来给「秩序优先」留位置。</span>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" id="extend">
+    <h2><span class="no">16</span>延伸对照</h2>
+    <p class="lead">这本书是「入口」型的：它把问题提得很好，但每个问题的深水区都在别处。下面七本按<strong>它补了本书哪一块</strong>来排，不是按重要性。</p>
+
+    <div class="table-scroll">
+      <table class="extension">
+        <thead><tr><th>书</th><th class="nw">对应本书</th><th>它补了什么</th></tr></thead>
+        <tbody>
+          <tr><td>亨廷顿《变化社会中的政治秩序》</td><td class="nw">第 2、3 章</td><td>「秩序优先于形式」的原始论述。本书第 13 讲对伊拉克的判断，理论源头在这里。读它才知道作者继承了哪一半、拒绝了哪一半。</td></tr>
+          <tr><td>亨廷顿《第三波》</td><td class="nw">第 6—7 讲</td><td>三波分期的完整版，含每一波的触发机制与回潮条件。本书只用了结论，没展开过程。</td></tr>
+          <tr><td>福山《政治秩序的起源》</td><td class="nw">第 3 章全章</td><td>把「国家、法治、问责」拆成三个独立构件，并解释它们出现的先后顺序为何重要。比本书的两维坐标细一档。</td></tr>
+          <tr><td>蒂利《强制、资本与欧洲国家》</td><td class="nw">第 16 讲</td><td>「战争制造国家」的原始文本。想真正理解那条因果链，必须读这本，本书只给了骨架。</td></tr>
+          <tr><td>阿伦特《艾希曼在耶路撒冷》</td><td class="nw">第 23 讲</td><td>「平庸之恶」的完整语境。本书引用的是结论，原书真正的力量在于对审判现场的逐日记录。</td></tr>
+          <tr><td>阿西莫格鲁《国家为什么会失败》</td><td class="nw">第 5 章</td><td>用「包容性/攫取性制度」解释长期增长差异。与本书的国家能力视角可以互补，也可以互相质疑。</td></tr>
+          <tr><td>皮凯蒂《二十一世纪资本论》</td><td class="nw">第 28—29 讲</td><td>不平等的长周期数据与方法。本书只用了 r &gt; g 这个结论，数据部分全在原著。</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h3>一个人读，可以先看哪几讲</h3>
+    <ul class="signal">
+      <li>想练判断力：序言 + 第 1 讲 + 第 30 讲——三处合起来不到四十页，方法就齐了。</li>
+      <li>关心组织与治理：第 14—20 讲整章，这是全书最硬的一段，也是最不像「讲义」的一段。</li>
+      <li>只想知道「为什么有的转型砸了」：第 8—13 讲，六个案例一条线。</li>
+      <li>想要一个反直觉的入口：第 22 讲泰国。它用一个「什么都有却转不动」的国家，把制度的心理基础讲透了。</li>
+    </ul>
+  </section>
+
+  <footer class="footer">
+    <div class="footer-note">
+      本图谱依据《可能性的艺术：比较政治学 30 讲》（刘瑜著，广西师范大学出版社 · 理想国，2022 年 4 月，ISBN 978-7-5598-4804-8）的官方目录、出版社内容简介与公开发表的读书笔记整理。章名、讲名与讲次照录目录；表格与清单中标注「归纳」「非原书」者，为依据各讲论证逻辑所做的整理，不代表原书表述。引号内文字均标注了出处层级：俾斯麦语与出版社文案为可核原文，其余归纳句已明确标为二次概括。涉及具体年份、统计数字与人物细节，引用前请核对纸书对应讲次。
+    </div>
+  </footer>
+</div>
+
+<div class="modal-overlay" id="modal">
+  <div class="modal-card">
+    <button class="close-btn" id="closeBtn" aria-label="关闭">×</button>
+    <div class="modal-title" id="modalTitle"></div>
+    <div class="modal-body" id="modalBody"></div>
+  </div>
+</div>
+
+<button class="back-to-top" id="toTop" aria-label="返回顶部">↑</button>
+
+<script>
+var glossary = {
+  'accountability': {
+    t: '民主问责',
+    d: 'Vertical Accountability，纵向问责。指普通公民能通过选举、舆论、司法、抗议等渠道，让掌权者为自己的行为付出代价。本书把它当作与「国家能力」并列的第一个分析维度。注意它衡量的不是「有没有选举」，而是「权力是否真的会被追究」——有些地方选举很热闹，问责链条却是断的。'
+  },
+  'capacity': {
+    t: '国家能力',
+    d: 'State Capacity。指国家实际做到某些事的能力：征税、执法、登记人口、维持治安、提供公共品、垄断暴力。判断标准很朴素——政令能不能出首都，能不能到边境的村子。本书反复强调，它与问责是两个独立变量：可以都高，也可以一高一低。'
+  },
+  'defamiliarize': {
+    t: '抽离',
+    d: 'Defamiliarization，陌生化。本书序言的核心方法：把眼前这套制度从「理所当然」还原成「一万种可能中的一种」，从而看清它其实是一系列选择的结果。抽离不是否定，是暂时悬置熟悉感。与之配套的下一步是「聚焦」——再推近，看清自己真实的处境与可选项。'
+  },
+  'thirdwave': {
+    t: '第三波民主化',
+    d: 'Third Wave of Democratization，亨廷顿提出的分期概念。第一波 1828—1926，第二波 1943—1962，第三波始于 1974 年葡萄牙「康乃馨革命」，在 1989 年苏联阵营瓦解后达到高峰。本书用它说明：一批国家的制度变化高度同步，说明外部环境与示范效应是真实变量。'
+  },
+  'recession': {
+    t: '民主衰退',
+    d: 'Democratic Recession。指第三波之后出现的反向运动，包括三种形态：直接崩溃（政变、内战）、渐进侵蚀（选举还在，但司法、媒体、反对派被逐步削弱）、质量倒退（形式完整，实质空心）。本书强调第三种最隐蔽，也最常见。'
+  },
+  'pacted': {
+    t: '精英协定转型',
+    d: 'Pacted Transition。指旧精英与新力量通过谈判达成一揽子安排：旧势力保留部分利益与安全，换取不抵抗交权；新力量接受有限追责，换取和平过渡。南非是本书的典型样本。它的代价是正义打折，收益是不流血。'
+  },
+  'weberstate': {
+    t: '韦伯式国家',
+    d: '马克斯·韦伯的定义：在给定疆域内成功垄断合法暴力的组织。三个关键词——疆域、垄断、合法。缺一个就不是完整国家：垄断不了暴力是失败国家，不合法的是纯靠武力维持的政权，没有疆域的是流亡组织。本书用它把「国家」和「政府」「政权」「民族」这些词区分开。'
+  },
+  'bellicist': {
+    t: '战争制造国家',
+    d: '查尔斯·蒂利的命题：War Making and State Making as Organized Crime。欧洲近代国家的能力是被战争逼出来的——为了打仗必须借债、征税、建常备军、建官僚系统，于是国家能力在几百年战争里被反复锻造。本书用它解释为什么有些地区国家能力特别强：不是设计得好，是打得够多。'
+  },
+  'meritocracy': {
+    t: '文官制',
+    d: 'Civil Service / 科举式选拔。用考试而非血统、私交、派系来录用和晋升官员。中国科举是最早的大规模非人格化选拔，英国 1854 年《诺斯科特—特里维廉报告》后建立常任文官制，美国 1883 年《彭德尔顿法》跟进。本书把它列为国家能力的第二条来源，与战争并列。'
+  },
+  'patronage': {
+    t: '庇护主义',
+    d: 'Clientelism。政治支持与私人好处之间的交换关系：选民给票，政客给工作、救济、许可。它不一定是腐败，很多时候是弱国家里唯一可用的组织方式。但代价是公共资源被切成私人恩惠，问责从「政策好不好」退化成「有没有照顾我」。本书用它解释印度式的「民主却不管用」。'
+  },
+  'civicculture': {
+    t: '公民文化',
+    d: 'Civic Culture，阿尔蒙德与维巴的经典概念。指一套让民主得以运转的态度组合：相信参与有用、容忍反对派、接受自己可能输、拒绝用暴力解决分歧。本书用它区分「有选举」和「有民主文化」——前者是程序，后者是程序能被遵守的心理基础。'
+  },
+  'banality': {
+    t: '恶的平庸性',
+    d: 'The Banality of Evil，阿伦特旁听艾希曼审判后提出的说法。重点不是「恶很普通」，而是：极端之恶可以由一个不残忍、不疯狂、只是不思考的人执行。他把自己降格为流程的一环，从而免除了自己的判断责任。本书用它讨论「暴民」是如何被生产出来的。'
+  },
+  'clash': {
+    t: '文明冲突论',
+    d: '亨廷顿 1993 年提出的预言：冷战后的主要冲突线将从意识形态移到文明断层。本书对这一预言持保留态度：文明内部的血腥冲突在统计上远多于文明之间，且「文明」的边界本身是模糊的、被政治建构的。但作者也承认，身份政治确实在上升。'
+  },
+  'resource': {
+    t: '资源诅咒',
+    d: 'Resource Curse。自然资源丰富的国家反而增长更慢、制度更差。机制有三条：出口资源带来稳定外汇，政府不必向民众征税，于是也不必向民众负责；租金容易被少数人截取；汇率上升打击制造业。本书用委内瑞拉做最惨烈的样本。'
+  },
+  'piketty': {
+    t: '资本回报率高于增长率',
+    d: 'r > g，皮凯蒂《二十一世纪资本论》的核心不等式：资本收益率长期高于经济增长率，意味着财富会自发向持有资本的一端集中，除非有战争、革命、高税收等外力打断。本书用它说明：不平等是市场机制的默认产物，不是政策失误的意外。'
+  }
+};
+
+function openModal(key){
+  var g = glossary[key];
+  if(!g) return;
+  document.getElementById('modalTitle').textContent = g.t;
+  document.getElementById('modalBody').textContent = g.d;
+  document.getElementById('modal').classList.add('visible');
+}
+document.getElementById('closeBtn').addEventListener('click', function(){
+  document.getElementById('modal').classList.remove('visible');
+});
+document.getElementById('modal').addEventListener('click', function(e){
+  if(e.target === this) this.classList.remove('visible');
+});
+document.addEventListener('keydown', function(e){
+  if(e.key === 'Escape') document.getElementById('modal').classList.remove('visible');
+});
+
+var toTop = document.getElementById('toTop');
+var links = Array.prototype.slice.call(document.querySelectorAll('.toc-list a'));
+var secs = links.map(function(a){ return document.querySelector(a.getAttribute('href')); });
+window.addEventListener('scroll', function(){
+  var y = window.scrollY + 140, cur = 0;
+  secs.forEach(function(s, i){ if(s && s.offsetTop <= y) cur = i; });
+  links.forEach(function(a, i){ a.classList.toggle('active', i === cur); });
+  toTop.classList.toggle('show', window.scrollY > 600);
+});
+toTop.addEventListener('click', function(){ window.scrollTo({top:0, behavior:'smooth'}); });
+</script>
+</body>
+</html>
