@@ -641,7 +641,8 @@
     "file": "notes/note74.html",
     "date": "2026-11-19",
     "category": "社会与文化",
-    "author": "马克斯·韦伯"
+    "author": "马克斯·韦伯",
+    "rating": "9.2"
   },
   {
     "id": "75",
@@ -649,7 +650,8 @@
     "file": "notes/note75.html",
     "date": "2026-11-19",
     "category": "政治与经济",
-    "author": "刘瑜"
+    "author": "刘瑜",
+    "rating": "9.2"
   },
   {
     "id": "76",
@@ -657,6 +659,7 @@
     "file": "notes/note76.html",
     "date": "2026-11-19",
     "category": "AI与科技",
-    "author": "李开复"
+    "author": "李开复",
+    "rating": "7.1"
   }
 ]
