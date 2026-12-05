@@ -661,5 +661,14 @@
     "category": "AI与科技",
     "author": "李开复",
     "rating": "7.1"
+  },
+  {
+    "id": "77",
+    "title": "《香帅金融学讲义》",
+    "file": "notes/note77.html",
+    "date": "2026-12-05",
+    "category": "金融与财务",
+    "author": "香帅",
+    "rating": "8.6"
   }
 ]

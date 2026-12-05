@@ -1,0 +1,1298 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>香帅金融学讲义 · 知识图谱</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box;}
+:root{
+  --ink:#26302c;
+  --ink2:#3a453f;
+  --accent:#1f5a4a;
+  --accent-l:#5f9182;
+  --warm:#a8823c;
+  --paper:#f7f5ee;
+  --card:#fffdf7;
+  --line:#e2ddd0;
+  --muted:#79766c;
+}
+html{scroll-behavior:smooth;}
+body{
+  background:var(--paper);color:var(--ink);
+  font-family:"PingFang SC","Hiragino Sans GB","Microsoft YaHei",system-ui,sans-serif;
+  font-size:15px;line-height:1.85;-webkit-font-smoothing:antialiased;
+}
+/* 侧栏 */
+.sidebar{position:fixed;left:0;top:0;bottom:0;width:222px;background:var(--card);
+  border-right:1px solid var(--line);padding:26px 0 30px;overflow-y:auto;z-index:50;}
+.brand{padding:0 20px 18px;border-bottom:1px solid var(--line);margin-bottom:14px;}
+.brand-cn{font-family:"Songti SC","Source Han Serif SC",serif;font-size:19px;font-weight:700;letter-spacing:.06em;}
+.brand-en{font-size:9.5px;letter-spacing:.15em;text-transform:uppercase;color:var(--accent);margin-top:6px;}
+.toc-list{list-style:none;padding:0 10px;}
+.toc-list a{display:block;padding:6px 10px;font-size:13px;color:var(--ink2);text-decoration:none;
+  border-left:2px solid transparent;transition:.16s;line-height:1.5;}
+.toc-list a:hover{background:#f1efe5;color:var(--accent);}
+.toc-list a.active{color:var(--accent);border-left-color:var(--accent);background:#ecf0e9;font-weight:600;}
+.toc-l2{padding-left:10px;font-size:12.4px;}
+/* 主体 */
+.main{margin-left:222px;max-width:980px;padding:0 46px 80px;}
+.header{position:relative;overflow:hidden;margin:0 -46px;padding:52px 52px 40px;
+  background:linear-gradient(140deg,#f0ebdd 0%,#e8e2cf 60%,#e3dcc7 100%);
+  border-bottom:1px solid #dbd4bf;}
+.hd-tag{font-size:10.5px;letter-spacing:.22em;text-transform:uppercase;color:#8b7448;margin-bottom:15px;}
+.header h1{font-family:"Songti SC","Source Han Serif SC",serif;font-size:40px;line-height:1.25;
+  font-weight:700;letter-spacing:.04em;position:relative;z-index:2;}
+.header .subtitle{font-size:15px;color:#585346;margin-top:12px;line-height:1.85;max-width:498px;position:relative;z-index:2;}
+.meta{display:grid;grid-template-columns:1fr 1fr;gap:1px;background:#d9d2bb;border:1px solid #d9d2bb;
+  margin-top:28px;position:relative;z-index:2;width:66%;}
+.meta-i{background:#f6f2e3;padding:11px 14px;}
+.meta-k{font-size:10px;letter-spacing:.14em;color:#93805a;text-transform:uppercase;}
+.meta-v{font-size:12.8px;color:#3f3b32;margin-top:3px;line-height:1.6;}
+.hd-tags{display:flex;flex-wrap:wrap;gap:8px;margin-top:22px;position:relative;z-index:2;}
+.tag{font-size:11px;padding:3px 10px;border:1px solid #c6b48b;color:#78613b;border-radius:20px;letter-spacing:.04em;background:rgba(255,255,255,.4);}
+.hd-art{position:absolute;right:38px;top:236px;width:198px;opacity:.62;z-index:1;pointer-events:none;}
+.watermark{position:absolute;right:-8px;bottom:-64px;font-family:"Songti SC",serif;font-size:184px;
+  line-height:1;color:#1f5a4a;opacity:.035;z-index:0;user-select:none;}
+/* 章节 */
+.section{padding:44px 0 10px;border-top:1px solid var(--line);}
+.section:first-of-type{border-top:none;}
+.section h2{font-family:"Songti SC","Source Han Serif SC",serif;font-size:25px;font-weight:700;
+  letter-spacing:.02em;display:flex;align-items:baseline;gap:12px;margin-bottom:14px;}
+.section h2 .no{font-family:"Helvetica Neue",Arial,sans-serif;font-size:12px;font-weight:600;
+  color:var(--accent);letter-spacing:.12em;position:relative;top:-4px;}
+.lead{color:#4a4a44;font-size:14.6px;margin-bottom:22px;max-width:790px;}
+.lead strong{color:var(--warm);font-weight:600;}
+h3{font-size:16.5px;font-weight:700;margin:30px 0 12px;letter-spacing:.02em;}
+h3::before{content:'';display:inline-block;width:3px;height:14px;background:var(--accent);margin-right:9px;position:relative;top:1px;}
+p{margin-bottom:13px;}
+p.note{font-size:12.8px;color:var(--muted);}
+em{font-style:normal;background:linear-gradient(transparent 62%,#e6ddc4 62%);padding:0 1px;}
+/* 六模块 */
+.strata{border:1px solid var(--line);background:var(--card);margin:24px 0 26px;}
+.stratum{display:grid;grid-template-columns:74px 1fr;padding:17px 20px;border-bottom:1px solid var(--line);}
+.stratum:last-child{border-bottom:none;}
+.stratum-n{font-family:"Songti SC",serif;font-size:30px;color:var(--accent);opacity:.5;line-height:1;}
+.stratum-t{font-size:15.5px;font-weight:700;}
+.stratum-t span{font-size:12px;color:var(--muted);font-weight:400;margin-left:8px;letter-spacing:.02em;}
+.stratum-q{font-size:13px;color:#4d4d47;margin-top:4px;}
+.stratum-k{font-size:12.2px;color:var(--accent);margin-top:7px;letter-spacing:.01em;line-height:1.7;}
+.stratum:nth-child(2){border-left:3px solid #c9b692;}
+.stratum:nth-child(3){border-left:3px solid #bdab7f;}
+.stratum:nth-child(4){border-left:3px solid #a8976c;}
+.stratum:nth-child(5){border-left:3px solid #93835a;}
+.stratum:nth-child(6){border-left:3px solid #7d6e48;}
+.stratum:nth-child(7){border-left:3px solid #665a3a;}
+/* 指标条 */
+.metrics{display:grid;grid-template-columns:repeat(4,1fr);gap:1px;background:var(--line);border:1px solid var(--line);margin:22px 0 26px;}
+.metric{background:var(--card);padding:14px 16px;}
+.metric b{display:block;font-family:"Songti SC",serif;font-size:22px;color:var(--accent);line-height:1.2;}
+.metric span{font-size:11.6px;color:var(--muted);line-height:1.6;}
+/* 卡片组 */
+.info-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin:20px 0 24px;}
+.info-grid.two{grid-template-columns:1fr 1fr;}
+.info-card{background:var(--card);border:1px solid var(--line);padding:18px 18px 16px;position:relative;}
+.info-card::before{content:'';position:absolute;left:0;top:0;width:2px;height:26px;background:var(--accent);}
+.info-card h4{font-size:13.6px;font-weight:700;margin-bottom:8px;}
+.info-card p{font-size:13.2px;color:#4d4d47;line-height:1.75;margin:0;}
+.info-card p + p{margin-top:8px;}
+.info-card .kv{font-size:11.5px;color:var(--muted);margin-top:10px;}
+/* 判据卡 */
+.law-card{background:#eef1e9;border-left:3px solid var(--accent);padding:16px 20px;margin:20px 0;
+  font-size:13.6px;color:#3a453e;line-height:1.8;}
+.law-card b{color:var(--warm);font-weight:700;}
+.law-k{display:block;font-size:10.5px;letter-spacing:.16em;text-transform:uppercase;color:#7d8c81;margin-bottom:6px;}
+/* 步进链 */
+.chain{margin:18px 0 22px;}
+.chain-item{display:grid;grid-template-columns:30px 1fr;gap:14px;padding:11px 0;border-bottom:1px solid var(--line);}
+.chain-item:last-child{border-bottom:none;}
+.chain-n{width:26px;height:26px;border-radius:50%;background:var(--ink2);color:#fff;font-size:12.5px;
+  font-weight:700;display:flex;align-items:center;justify-content:center;line-height:1;margin-top:2px;}
+.chain-t{font-size:13.4px;font-weight:600;margin-bottom:3px;}
+.chain-d{font-size:12.9px;color:#55554f;line-height:1.72;}
+/* 流程条 */
+.pipeline{display:flex;margin:22px 0 8px;border:1px solid var(--line);background:var(--card);}
+.p-item{flex:1;padding:15px 13px;border-right:1px dashed var(--line);position:relative;}
+.p-item:last-child{border-right:none;}
+.p-n{font-size:10px;letter-spacing:.14em;color:var(--warm);font-weight:700;}
+.p-t{font-size:13.2px;font-weight:700;margin:3px 0 4px;}
+.p-d{font-size:11.7px;color:#5b5b54;line-height:1.65;}
+/* 图 */
+.figure{margin:22px 0 8px;padding:18px 16px 12px;background:var(--card);border:1px solid var(--line);text-align:center;}
+.fig-cap{font-size:11.6px;color:var(--muted);margin:8px 0 20px;text-align:center;line-height:1.7;}
+/* 表格 */
+.table-scroll{overflow-x:auto;margin:20px 0 26px;-webkit-overflow-scrolling:touch;}
+table{border-collapse:collapse;width:100%;font-size:12.9px;background:var(--card);}
+table.matrix th,table.extension th{background:#26392f;color:#f0ece0;font-weight:600;font-size:12px;
+  padding:10px 12px;text-align:left;letter-spacing:.04em;border:1px solid #26392f;}
+table.matrix td,table.extension td{padding:10px 12px;border:1px solid var(--line);vertical-align:top;
+  color:#4a4a44;line-height:1.7;}
+table.matrix tbody tr:nth-child(even) td{background:#f7f4ea;}
+table.matrix td:first-child{font-weight:600;color:var(--ink);background:#f0ede1;}
+table.matrix tbody tr:nth-child(even) td:first-child{background:#eae7da;}
+table.extension td:first-child{font-weight:600;color:var(--ink);}
+.nw{white-space:nowrap;}
+table.matrix td.nw,table.extension td.nw,table.matrix th.nw,table.extension th.nw{width:1%;}
+/* 引用 */
+.quote-block{border-left:2px solid var(--accent);padding:6px 0 6px 22px;margin:24px 0;
+  font-family:"Songti SC","Source Han Serif SC",serif;font-size:17px;line-height:1.85;color:#31302a;}
+.quote-src{display:block;font-family:"PingFang SC",sans-serif;font-size:11.5px;color:var(--muted);
+  margin-top:10px;letter-spacing:.03em;}
+/* 提示 */
+.callout{background:#efeee5;border:1px solid #dcd6c4;padding:15px 18px;margin:20px 0;
+  font-size:13.2px;color:#41423a;line-height:1.78;}
+.callout-t{font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:var(--warm);margin-bottom:5px;font-weight:700;}
+/* 要点列表 */
+.signal{list-style:none;margin:14px 0 20px;padding-left:0;}
+.signal li{font-size:13.2px;color:#4a4a44;margin-bottom:9px;line-height:1.75;position:relative;padding-left:22px;}
+.signal li::before{content:'—';position:absolute;left:0;color:var(--accent-l);}
+/* 局限 */
+.limit-list{margin:18px 0 24px;}
+.limit-item{display:grid;grid-template-columns:34px 1fr;gap:14px;padding:14px 0;border-bottom:1px solid var(--line);}
+.limit-item:last-child{border-bottom:none;}
+.limit-n{font-family:"Helvetica Neue",Arial,sans-serif;font-size:12px;color:var(--warm);font-weight:700;padding-top:3px;}
+.limit-c b{display:block;font-size:13.6px;color:var(--ink);margin-bottom:4px;}
+.limit-c span{font-size:12.9px;color:#55554f;line-height:1.75;}
+/* 术语按钮 */
+.gloss{display:inline-flex;align-items:center;justify-content:center;width:15px;height:15px;border-radius:50%;
+  border:1px solid var(--accent-l);background:#eef2ec;color:var(--accent);font-size:9.5px;font-weight:700;
+  line-height:1;cursor:pointer;vertical-align:super;margin-left:1px;font-family:Arial,sans-serif;transition:.15s;padding:0;}
+.gloss:hover{background:var(--accent);color:#fff;border-color:var(--accent);}
+/* 弹窗 */
+.modal-overlay{position:fixed;inset:0;background:rgba(28,32,26,.7);z-index:200;display:none;
+  align-items:center;justify-content:center;padding:24px;}
+.modal-overlay.visible{display:flex;}
+.modal-card{background:var(--card);max-width:520px;width:100%;padding:28px 30px;position:relative;
+  border-top:3px solid var(--accent);max-height:80vh;overflow-y:auto;}
+.modal-title{font-family:"Songti SC",serif;font-size:18px;font-weight:700;margin-bottom:12px;}
+.modal-body{font-size:13.6px;color:#46463f;line-height:1.85;}
+.close-btn{position:absolute;right:14px;top:10px;background:none;border:none;font-size:22px;color:#9a9488;cursor:pointer;line-height:1;}
+.close-btn:hover{color:var(--accent);}
+/* 页脚 */
+.footer{margin-top:52px;padding-top:22px;border-top:1px solid var(--line);}
+.footer-note{font-size:11.8px;color:var(--muted);line-height:1.9;}
+.back-to-top{position:fixed;right:26px;bottom:26px;width:38px;height:38px;background:var(--ink2);color:#fff;
+  border:none;cursor:pointer;font-size:14px;display:none;align-items:center;justify-content:center;z-index:60;}
+.back-to-top.show{display:flex;}
+@media (max-width:1180px){.hd-art{display:none;}.meta{width:100%;}}
+@media (max-width:900px){
+  .sidebar{display:none;}
+  .main{margin-left:0;padding:0 16px 70px;max-width:100%;}
+  .header{margin:0 -16px;padding:30px 20px 26px;}
+  .header h1{font-size:27px;}
+  .header .subtitle{font-size:13.6px;}
+  .watermark{font-size:150px;bottom:-42px;}
+  .meta{grid-template-columns:1fr;margin-top:22px;}
+  .section h2{font-size:20px;}
+  .info-grid,.info-grid.two{grid-template-columns:1fr;}
+  .metrics{grid-template-columns:1fr 1fr;}
+  .pipeline{flex-direction:column;}
+  .p-item{border-right:none;border-bottom:1px dashed var(--line);}
+  .p-item:last-child{border-bottom:none;}
+  .stratum{grid-template-columns:56px 1fr;padding:14px 15px;}
+  .stratum-n{font-size:24px;}
+  .table-scroll table{min-width:620px;}
+  .quote-block{font-size:15.5px;padding-left:16px;}
+}
+</style>
+</head>
+<body>
+
+<nav class="sidebar">
+  <div class="brand">
+    <div class="brand-cn">香帅金融学讲义</div>
+    <div class="brand-en">Lectures on Finance</div>
+  </div>
+  <ul class="toc-list">
+    <li><a href="#map">01　全书骨架：六模块</a></li>
+    <li><a href="#mindset">02　六大金融思维</a></li>
+    <li><a href="#origin">03　两条起源</a></li>
+    <li><a href="#bank">04　银行：信用创造</a></li>
+    <li><a href="#ibank">05　投行：变形的物种</a></li>
+    <li><a href="#fund">06　基金：资管时代</a></li>
+    <li><a href="#debt">07　债：古老的契约</a></li>
+    <li><a href="#equity">08　股：欧洲的创新</a></li>
+    <li><a href="#deriv">09　衍生品：天使魔鬼</a></li>
+    <li><a href="#pricing">10　资产定价</a></li>
+    <li><a href="#emh">11　有效市场</a></li>
+    <li><a href="#behavior">12　投资者偏误</a></li>
+    <li><a href="#masters">13　五位大师</a></li>
+    <li><a href="#corporate">14　公司的金融决策</a></li>
+    <li><a href="#crisis">15　创新、监管与危机</a></li>
+    <li><a href="#fintech">16　科技金融</a></li>
+    <li><a href="#method">17　把思维搬回人生</a></li>
+    <li><a href="#quotes">18　金句</a></li>
+    <li><a href="#limits">19　局限</a></li>
+    <li><a href="#extend">20　延伸对照</a></li>
+  </ul>
+</nav>
+
+<div class="main">
+  <header class="header">
+    <div class="hd-tag">Lectures on Finance · 2020</div>
+    <h1>香帅金融学讲义</h1>
+    <div class="subtitle">十八个模块，一条主线：金融是把「时间、资金、风险」三样东西跨期交换的技术。前半本拆机构与工具，后半本拆定价与决策，最后一章把六个思维搬回个人生活。</div>
+    <div class="meta">
+      <div class="meta-i"><div class="meta-k">作者</div><div class="meta-v">香帅（本名唐涯，原北大光华金融系副教授）</div></div>
+      <div class="meta-i"><div class="meta-k">出版社</div><div class="meta-v">中信出版集团</div></div>
+      <div class="meta-i"><div class="meta-k">出版时间</div><div class="meta-v">2020 年 9—10 月</div></div>
+      <div class="meta-i"><div class="meta-k">ISBN</div><div class="meta-v">978-7-5217-2037-2</div></div>
+      <div class="meta-i"><div class="meta-k">篇幅</div><div class="meta-v">590—608 页，约 50 万字，精装</div></div>
+      <div class="meta-i"><div class="meta-k">结构</div><div class="meta-v">18 章，讲次编号至第 099 讲</div></div>
+      <div class="meta-i"><div class="meta-k">底本</div><div class="meta-v">得到 App《香帅的北大金融学课》，27 万+ 学员</div></div>
+      <div class="meta-i"><div class="meta-k">别名</div><div class="meta-v">部分书目系统著录为《金融普识》</div></div>
+    </div>
+    <div class="hd-tags">
+      <span class="tag">金融通识</span>
+      <span class="tag">六大思维</span>
+      <span class="tag">中国案例</span>
+      <span class="tag">资产定价</span>
+      <span class="tag">科技金融</span>
+    </div>
+    <svg class="hd-art" viewBox="0 0 300 130" fill="none" xmlns="http://www.w3.org/2000/svg">
+      <g stroke="#a8823c" stroke-width=".8" opacity=".4">
+        <path d="M14 114 L286 114"/><path d="M14 14 L14 114"/>
+        <path d="M14 78 L286 78" stroke-dasharray="2 6"/>
+        <path d="M92 14 L92 114" stroke-dasharray="2 6"/>
+        <path d="M170 14 L170 114" stroke-dasharray="2 6"/>
+        <path d="M248 14 L248 114" stroke-dasharray="2 6"/>
+      </g>
+      <path d="M14 110 C74 108 118 100 158 82 C202 62 240 40 286 16" stroke="#a8823c" stroke-width="1.9"/>
+      <path d="M14 112 L286 48" stroke="#5f9182" stroke-width="1" stroke-dasharray="4 4" opacity=".7"/>
+      <g fill="#8b7448"><circle cx="158" cy="82" r="2.6"/><circle cx="240" cy="42" r="2.2"/></g>
+    </svg>
+    <div class="watermark">金</div>
+  </header>
+
+  <section class="section" id="map">
+    <h2><span class="no">01</span>全书骨架：一条主线，六个模块</h2>
+    <p class="lead">这本书不是按「货币—信用—银行—金融市场」的教科书顺序讲的。它先给你一个坐标（金融是什么），然后沿着<strong>钱从谁手里走到谁手里</strong>这条线，把中介、工具、定价、公司、前沿依次拆开。十八个模块可以压成六层，层与层之间是递进关系——<em>不懂世界观，工具就只是名词；不懂定价，公司决策就只能靠感觉。</em></p>
+
+    <div class="strata">
+      <div class="stratum">
+        <div class="stratum-n">壹</div>
+        <div>
+          <div class="stratum-t">世界观<span>第 1 章 · 5 讲</span></div>
+          <div class="stratum-q">金融到底在解决什么问题？答案是：把发生在不同时间点上的钱和风险，挪到一起交换。</div>
+          <div class="stratum-k">时间价值 · 资金 · 风险 · 财政信用 · 银行信用</div>
+        </div>
+      </div>
+      <div class="stratum">
+        <div class="stratum-n">贰</div>
+        <div>
+          <div class="stratum-t">中介<span>第 2—4 章 · 22 讲</span></div>
+          <div class="stratum-q">钱不直接从储户到企业，中间要过三道手：银行、投行、基金。每一道都在解决一种「不匹配」。</div>
+          <div class="stratum-k">信用创造 · 投资银行 · 资产证券化 · 基金 · 阿尔法与贝塔</div>
+        </div>
+      </div>
+      <div class="stratum">
+        <div class="stratum-n">叁</div>
+        <div>
+          <div class="stratum-t">工具<span>第 5—7 章 · 13 讲</span></div>
+          <div class="stratum-q">债、股、衍生品，三种契约解决三种需求：借钱、合伙、对冲。</div>
+          <div class="stratum-k">债务螺旋 · 有限责任 · 期货期权 · 套利</div>
+        </div>
+      </div>
+      <div class="stratum">
+        <div class="stratum-n">肆</div>
+        <div>
+          <div class="stratum-t">定价<span>第 8—11 章 · 23 讲</span></div>
+          <div class="stratum-q">一个资产该值多少钱？市场给出的价格对不对？人为什么总是买在高点？</div>
+          <div class="stratum-k">风险三剑客 · 组合理论 · 夏普比率 · 有效市场 · 前景理论</div>
+        </div>
+      </div>
+      <div class="stratum">
+        <div class="stratum-n">伍</div>
+        <div>
+          <div class="stratum-t">公司<span>第 12—15 章 · 13 讲</span></div>
+          <div class="stratum-q">站在企业这一端：借钱还是发股、上不上市、并谁、怎么分红、账怎么做。</div>
+          <div class="stratum-k">资本结构 · IPO · 壳价值 · 并购 · 治理 · 财报 · 回购</div>
+        </div>
+      </div>
+      <div class="stratum">
+        <div class="stratum-n">陆</div>
+        <div>
+          <div class="stratum-t">前沿<span>第 16—18 章 · 19 讲</span></div>
+          <div class="stratum-q">金融会出错，也会自我修补；技术正在改写它；最后把这套思维搬回个人决策。</div>
+          <div class="stratum-k">巴塞尔协议 · 信用崩塌 · 区块链 · 微粒社会 · 六思维</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="metrics">
+      <div class="metric"><b>18</b><span>章，讲次编号至 099</span></div>
+      <div class="metric"><b>6</b><span>个金融思维：预期／贴现／复利／风险／杠杆／信用</span></div>
+      <div class="metric"><b>3</b><span>个基本要素：时间、资金、风险</span></div>
+      <div class="metric"><b>27 万+</b><span>原课程学员（出版方口径）</span></div>
+    </div>
+
+    <div class="law-card">
+      <span class="law-k">全书的定义</span>
+      金融的本质，是<b>把时间、资金、风险这三个要素重新打包</b>：跨越时间搬运购买力（借贷、贴现），把分散的小钱聚成大钱（银行、基金），把集中在一个人身上的风险摊到很多人身上（保险、衍生品）。三件事说的是同一件事——<em>让资源在时间和人群之间流动起来</em>。
+    </div>
+
+    <p>按这个定义，全书六层其实是同一套动作在不同对象上的重复：银行是「跨期搬运」的批发商，投行是「把资产切成份额」的加工厂，基金是「代人分散风险」的集合体，债和股是两种最基础的跨期合约，定价理论回答「这个跨期交换该收多少利息」，公司金融则是企业如何选择用哪种合约。最后一章把这套动作换成个人视角：你的房贷、你的保险、你的定投，都是同一件事。</p>
+  </section>
+
+  <section class="section" id="mindset">
+    <h2><span class="no">02</span>六大金融思维：六把扳手</h2>
+    <p class="lead">书里反复出现六个词，它们不是知识点，是<strong>看问题时手上要拿的工具</strong>。第 18 章专门把它们收拢成方法论，但前面十七章每一章都在用。先记住这六个，后面的机构、工具、理论才有挂靠的地方。</p>
+
+    <div class="info-grid">
+      <div class="info-card">
+        <h4>预期思维</h4>
+        <p>资产价格反映的不是现在，是<em>所有人对未来的判断</em>。所以利好出尽是利空，坏消息落地反而涨。</p>
+        <p>用法：看到价格，先问「这个价格里已经包含了什么预期」，再问「我的判断和市场差在哪」。</p>
+      </div>
+      <div class="info-card">
+        <h4>贴现思维<button class="gloss" onclick="openModal('discount')" aria-label="术语：贴现">?</button></h4>
+        <p>明年的 100 块不等于今天的 100 块。要把未来现金流按一个利率折回今天，才能比较。</p>
+        <p>用法：任何「现在付 / 以后付」「先拿钱 / 后拿钱」的选择，先做一次贴现再谈感受。</p>
+      </div>
+      <div class="info-card">
+        <h4>复利思维<button class="gloss" onclick="openModal('compound')" aria-label="术语：复利">?</button></h4>
+        <p>收益按本金加已得收益一起计息，曲线是<em>指数</em>不是直线。时间越长，后半段越陡。</p>
+        <p>用法：别只看年化数字，要看「能持续多少年」和「中途会不会被打断」。</p>
+      </div>
+      <div class="info-card">
+        <h4>风险思维</h4>
+        <p>不确定性可以被度量（方差、偏度、峰度），也可以被分散（组合），还可以被卖掉（保险、期权）。</p>
+        <p>用法：先分清这是「可以分散的个体风险」还是「躲不掉的系统性风险」，再决定要不要承担。</p>
+      </div>
+      <div class="info-card">
+        <h4>杠杆思维<button class="gloss" onclick="openModal('leverage')" aria-label="术语：杠杆">?</button></h4>
+        <p>用借来的钱放大自己的判断。放大的是收益，也等比例放大亏损，还会加上一个强制平仓的期限。</p>
+        <p>用法：算清「最坏情况下会不会被强制卖出」，杠杆的生死线在这里，不在收益率。</p>
+      </div>
+      <div class="info-card">
+        <h4>信用思维<button class="gloss" onclick="openModal('credit')" aria-label="术语：信用">?</button></h4>
+        <p>金融的抵押品，本质是信任。信用好的人能以更低成本借到钱，这就是信用的价格。</p>
+        <p>用法：把「信用」当成一项可以积累、也会一夜归零的资产来管理。</p>
+      </div>
+    </div>
+
+    <div class="callout">
+      <div class="callout-t">六个词之间的关系</div>
+      贴现和复利是同一枚硬币的两面（一个往后折，一个往前滚）；预期决定贴现率里包含多少风险溢价；杠杆把风险从「波动」变成「可能归零」；信用则决定你能拿到多低的资金成本。六个词串起来是一条链：<strong>信用 → 资金成本 → 贴现率 → 预期 → 杠杆放大或缩小</strong>。
+    </div>
+  </section>
+
+  <section class="section" id="origin">
+    <h2><span class="no">03</span>两条起源：王的信用，与商人的信用</h2>
+    <p class="lead">第 1 章后半段做了件很聪明的事：它没有从「物物交换」讲起，而是把中国和欧洲的金融起源并排放。两条路的起点不同，决定了今天两套金融体系的重心也不同。<strong>中国从财政长出来，欧洲从贸易长出来。</strong></p>
+
+    <div class="info-grid two">
+      <div class="info-card">
+        <h4>中国：王的信用</h4>
+        <p>秦统一货币，汉行五铢，盐铁专卖把最重要的资源收归中央。货币的信用不来自商人网络，来自<em>国家征收赋税的能力</em>——你能用它交税，它就有人要。</p>
+        <p>到北宋，四川出现交子<button class="gloss" onclick="openModal('jiaozi')" aria-label="术语：交子">?</button>：最初是商人开的存款凭证，后来被官府接手，变成官方纸币。信用从民间上收到朝廷，这一步既解决了铁钱太重的问题，也埋下了「印钞补财政」的入口。</p>
+        <div class="kv">关键词：中央货币财政体系</div>
+      </div>
+      <div class="info-card">
+        <h4>欧洲：商人的信用</h4>
+        <p>圣殿骑士团在 12 世纪做了一件当时没人做的事：朝圣者可以把钱存进伦敦的据点，拿一张凭证，到耶路撒冷取。跨国、远距离、靠一套内部的记账和信用网络运转。</p>
+        <p>这套网络后来被意大利银行家继承：汇票、复式记账、跨城清算。信用建立在<em>商人与商人之间的重复博弈</em>上，不在王权上。所以欧洲的金融中心是城邦（威尼斯、佛罗伦萨、阿姆斯特丹），不是京城。</p>
+        <div class="kv">关键词：跨国信用网络</div>
+      </div>
+    </div>
+
+    <div class="table-scroll">
+      <table class="matrix">
+        <thead><tr><th>对照项</th><th>中国路径</th><th>欧洲路径</th></tr></thead>
+        <tbody>
+          <tr><td class="nw">信用来源</td><td>国家征税能力，货币因「能交税」而被接受</td><td>商人之间的清算网络，票据因「有人兑付」而流通</td></tr>
+          <tr><td class="nw">金融中心</td><td>京城与漕运节点，跟着政权走</td><td>贸易城邦，跟着航线走</td></tr>
+          <tr><td class="nw">主要功能</td><td>财政调度：运粮、军费、专卖</td><td>贸易融资：汇票、汇兑、保险</td></tr>
+          <tr><td class="nw">留下的结构</td><td>以银行为主体、以国家信用为锚的间接融资体系</td><td>以市场为主体、以证券和票据为工具的直接融资体系</td></tr>
+          <tr><td class="nw">代价</td><td>财政缺口容易转成货币超发</td><td>危机容易通过市场连锁传导</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="law-card">
+      <span class="law-k">这一章真正想说的</span>
+      两种起源没有高下，只有<b>路径依赖</b>。中国今天的企业融资七成靠银行、居民财富七成在房产，不是「落后」，是这条路径的自然结果；欧洲和美国直接融资占比高，也不是「先进」，是商人信用那条路长出来的。理解这一点，才不会拿一套体系的标尺去骂另一套。
+    </div>
+
+    <p>第 1 章的三讲还完成了一件事：把金融从「有钱人的游戏」里拽出来。南北战争那讲说的是，一场战争的胜负不只在战场上——北方靠发行国债把普通市民的储蓄变成了军费，这是财政能力，也是金融能力；「现代人如何抵御风险」那讲说的是，保险、养老金、房贷这些工具，本质是把一个人扛不动的大风险切成很多份。金融最早服务的对象是国家与战争，但它最终落到每个家庭的账本上。</p>
+  </section>
+
+  <section class="section" id="bank">
+    <h2><span class="no">04</span>银行：现代经济社会的血管</h2>
+    <p class="lead">第 2 章讲银行，但重点不在「银行有哪些业务」，而在<strong>银行怎么凭空造出货币</strong>。理解了这一点，存款准备金、基准利率、影子银行、余额宝，就都变成同一个故事的不同片段。</p>
+
+    <h3>信用创造的链条</h3>
+    <div class="pipeline">
+      <div class="p-item">
+        <div class="p-n">STEP 1</div>
+        <div class="p-t">存入 100 元</div>
+        <div class="p-d">你存进银行，银行账上多了一笔负债，同时多了 100 元现金资产。</div>
+      </div>
+      <div class="p-item">
+        <div class="p-n">STEP 2</div>
+        <div class="p-t">留下准备金</div>
+        <div class="p-d">按法定准备金率<button class="gloss" onclick="openModal('rrr')" aria-label="术语：存款准备金率">?</button>留一部分，其余可以放贷。</div>
+      </div>
+      <div class="p-item">
+        <div class="p-n">STEP 3</div>
+        <div class="p-t">贷出 90 元</div>
+        <div class="p-d">借款人拿到钱，通常又存回某家银行，于是又产生一笔存款。</div>
+      </div>
+      <div class="p-item">
+        <div class="p-n">STEP 4</div>
+        <div class="p-t">再留、再贷</div>
+        <div class="p-d">如此往复，最初的 100 元存款在账面上变成几百元。</div>
+      </div>
+      <div class="p-item">
+        <div class="p-n">STEP 5</div>
+        <div class="p-t">货币乘数</div>
+        <div class="p-d">理论上限约等于 1／准备金率。这是银行「造钱」的全部机制。</div>
+      </div>
+    </div>
+    <p class="note">链条是简化的教科书模型，现实里还要扣除现金漏损、超额准备金和信贷需求不足——后两点是中国 2022 年以后宽货币却宽不了信用的关键。</p>
+
+    <h3>三个常被问错的问题</h3>
+    <div class="info-grid">
+      <div class="info-card">
+        <h4>银行创造了国家？</h4>
+        <p>第 006 讲的说法是反向的：国家先有战争融资的需求，才催生了中央银行。1694 年英格兰银行成立，第一笔大生意就是替政府发债打仗。</p>
+        <p>所以央行从一开始就不是「调控机构」，是<em>财政的合伙人</em>，这个出身决定了它后来所有的独立性争议。</p>
+      </div>
+      <div class="info-card">
+        <h4>比特币是货币吗？</h4>
+        <p>按货币三职能（交易媒介、计价单位、价值储藏）逐条对：支付场景有限、计价几乎不用、波动太大。三条都不合格。</p>
+        <p>它更像一种「数字黄金」——总量固定、挖矿成本递增、靠共识定价。当货币看，会一直失望；当资产看，逻辑才成立。</p>
+      </div>
+      <div class="info-card">
+        <h4>央行最后贷款人</h4>
+        <p>白芝浩在《伦巴第街》里给了三条原则：<em>自由放贷、惩罚性高利率、要求良好抵押品</em>。目的是止住挤兑，而不是救坏账。</p>
+        <p>这三条后来常被违反：真到危机时，抵押品一放宽、利率一降，就变成了救助。界限在哪，是央行史上反复争的那条线。</p>
+      </div>
+    </div>
+
+    <h3>银行赚钱的三块来源</h3>
+    <ul class="signal">
+      <li><b>牌照租金</b>：吸收公众存款是需要牌照的，牌照本身就是稀缺资源，这构成第一层护城河。</li>
+      <li><b>存贷利差</b>：低息吸存、高息放贷，赚的是期限溢价和信用溢价。利差被管制时，银行就靠规模；利差放开时，银行就靠客户质量。</li>
+      <li><b>杠杆</b>：银行用百分之几的自有资本撬动全部资产，ROE 因此被放大。但同一根杠杆，也让一点坏账就能吃掉全部资本。</li>
+    </ul>
+
+    <p>第 011 讲讲的余额宝，是理解「利率双轨制」最好的切口。2013 年之前，活期存款利率被压在很低的水平，而银行间市场的资金利率是市场化的。货币基金把散户的钱归集起来，投进银行间市场，等于让普通人拿到了机构利率——它抢的不是银行的服务，是<em>被管制的那段利差</em>。所以余额宝一出现就被称为「吸血鬼」，本质是套利者把管制撕开了一个口子。</p>
+
+    <p>第 012 讲的影子银行<button class="gloss" onclick="openModal('shadow')" aria-label="术语：影子银行">?</button>，是同一个逻辑的另一半。银行的非保本理财、同业业务、委外投资，把本该记在表内的信贷挪到表外，既绕开了存贷比和资本充足率的约束，也绕开了利率管制。它在中国长成了「银行的影子」，而不是美国那种独立的证券化体系——这一点在 2017 年之后的强监管里表现得很清楚：一收就缩，因为它的根还在银行。</p>
+
+    <div class="table-scroll">
+      <table class="matrix">
+        <thead><tr><th>层次</th><th>代表</th><th>它的真实优势</th><th>它的真实约束</th></tr></thead>
+        <tbody>
+          <tr><td class="nw">国有大行</td><td>工、农、中、建、交、邮储</td><td>网点、低成本存款、国家信用背书</td><td>要承担政策性任务，风险定价不完全市场化</td></tr>
+          <tr><td class="nw">股份制银行</td><td>招商、兴业、浦发、中信</td><td>机制灵活、零售与同业业务强</td><td>负债成本高，规模扩张受资本约束</td></tr>
+          <tr><td class="nw">城商行 / 农商行</td><td>各地方银行</td><td>本地关系、下沉渠道</td><td>客户集中度高，区域经济一坏就一起坏</td></tr>
+          <tr><td class="nw">民营银行 / 互联网银行</td><td>微众、网商</td><td>数据风控、边际成本极低</td><td>吸存难，依赖同业与联合贷款</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="note">这一栏来自第 2 章「延伸阅读：中国银行圈的血统和阶层」的归纳，四层划分是按牌照与业务特征整理的，不是原书表格。</p>
+  </section>
+
+  <section class="section" id="ibank">
+    <h2><span class="no">05</span>投资银行：改变市场生态的新物种</h2>
+    <p class="lead">投行在中国叫券商。它和银行最大的区别是：<strong>银行赚利差，投行赚手续费和价差</strong>。银行承担信用风险，投行承担的是「卖不出去」的风险。第 3 章把它拆成两条血脉：一条是传统的「帮人融资、帮人交易」，一条是创新出来的「把资产做成证券」。</p>
+
+    <div class="info-grid two">
+      <div class="info-card">
+        <h4>传统血脉：清道夫</h4>
+        <p><b>发行承销</b>：企业要发股发债，投行做尽调、定价、找买家。第 014 讲把它叫「婚介中心」——它不娶也不嫁，只撮合，但撮合的质量决定了两边后半辈子的日子。</p>
+        <p><b>兼并收购</b>：找标的、做估值、设计交易结构、安排融资。第 015 讲叫「二手交易市场」，因为买的不是新资产，是别人已经在运营的东西。</p>
+        <p><b>反收购</b>：毒丸、白衣骑士、金色降落伞、帕克曼式反噬。这些词的共同点是——<em>提高收购方的成本</em>，而不是论证「我不该被买」。</p>
+      </div>
+      <div class="info-card">
+        <h4>创新血脉：把资产变成证券</h4>
+        <p>资产证券化<button class="gloss" onclick="openModal('abs')" aria-label="术语：资产证券化">?</button>的做法是：把一堆能产生稳定现金流的资产（房贷、车贷、消费贷、应收账款）打包成池子，按现金流切成分层份额，卖给投资者。</p>
+        <p>它解决的是「资产很重、现金很死」的问题：银行放完贷款就没了额度，证券化之后可以把贷款卖出去、腾出额度再放。这是融资方式的革命。</p>
+        <p>但第 018 讲也讲了它怎么变成「美国噩梦」：层层打包、层层评级、底层借款人还不上时，整条链上的份额一起塌。</p>
+      </div>
+    </div>
+
+    <h3>次贷危机那条链，拆开只有五步</h3>
+    <div class="chain">
+      <div class="chain-item">
+        <div class="chain-n">1</div>
+        <div><div class="chain-t">放贷标准松动</div>
+        <div class="chain-d">房价长期上涨，让「还不上也能靠涨价再融资」成了行业共识，于是收入证明、首付比例这些约束一个个被绕过。</div></div>
+      </div>
+      <div class="chain-item">
+        <div class="chain-n">2</div>
+        <div><div class="chain-t">贷款被打包成 MBS</div>
+        <div class="chain-d">几千笔房贷合成一个池子，按优先级切成不同评级的份额。评级看的是历史违约率，而历史里没有过全国性房价下跌。</div></div>
+      </div>
+      <div class="chain-item">
+        <div class="chain-n">3</div>
+        <div><div class="chain-t">MBS 再被打包成 CDO</div>
+        <div class="chain-d">不同池子的份额再组合、再分层。风险被切得足够碎之后，看上去「每一层都很安全」，实际上相关性被隐藏了。</div></div>
+      </div>
+      <div class="chain-item">
+        <div class="chain-n">4</div>
+        <div><div class="chain-t">CDS 给这些份额上保险</div>
+        <div class="chain-d">保险本应对冲风险，但当卖方没有足够资本、且大量卖同一份风险时，它变成了杠杆化的对赌。</div></div>
+      </div>
+      <div class="chain-item">
+        <div class="chain-n">5</div>
+        <div><div class="chain-t">房价一转，整条链同时反向</div>
+        <div class="chain-d">违约上升 → 份额降级 → 追加保证金 → 被迫抛售 → 价格再跌。这就是「信用崩塌」四个字的具体过程，第 082 讲专门讲它。</div></div>
+      </div>
+    </div>
+
+    <div class="law-card">
+      <span class="law-k">投行的本质</span>
+      投行做的事，一句话：<b>把不可交易的资产，变成可交易的份额</b>。承销是把一家公司切成股票，并购是把一家公司整体换手，证券化是把一池债权切成债券。三个业务形态不同，动作是同一个——<em>降低交易的门槛，然后对这笔交易收费</em>。
+    </div>
+
+    <p>第 019 讲「生活中的资产证券化」把这件事拉回日常：你分期买手机、用花呗付款，背后的消费贷被平台打包成 ABS 卖给机构。所以「谁在借钱给我」这个问题，答案往往不是平台，而是某个买了这批 ABS 的理财产品。看懂这一层，就会明白为什么消费金融的扩张速度，取决于资产能不能顺利卖出去。</p>
+  </section>
+
+  <section class="section" id="fund">
+    <h2><span class="no">06</span>基金：金融市场的新王者</h2>
+    <p class="lead">第 4 章的核心不是「有哪些基金」，而是<strong>为什么普通人应该买基金</strong>——这个问题的答案在 1952 年就写好了，只是很少有人真的读懂。马科维茨那篇论文解决的问题是：给定一堆资产，怎么组合才能在同样的风险下拿到更高的收益。</p>
+
+    <h3>分散化不是「多买几只」，是「买相关性低的」</h3>
+    <p>「不要把鸡蛋放在一个篮子里」这句话被说滥了，但它成立的条件被漏掉了：<em>篮子之间不能一起翻</em>。如果你买的十只基金重仓的是同一批白酒和新能源，那它们其实是一个篮子。组合理论真正给的结论是：风险由两部分组成——个体风险可以被分散掉，系统性风险<button class="gloss" onclick="openModal('beta')" aria-label="术语：贝塔">?</button>分散不掉。所以分散能降低波动，但不能消除「整个市场一起跌」。</p>
+
+    <div class="info-grid two">
+      <div class="info-card">
+        <h4>阿尔法（α）<button class="gloss" onclick="openModal('alpha')" aria-label="术语：阿尔法">?</button></h4>
+        <p>超出市场基准的那部分收益，来自选股、择时或信息优势。它是零和的：你多拿一块，必有人少拿一块。</p>
+        <p>所以阿尔法稀缺、不稳定、且规模一大就衰减——这是「明星基金经理一做大就平庸」的结构性原因。</p>
+      </div>
+      <div class="info-card">
+        <h4>贝塔（β）</h4>
+        <p>跟着市场一起涨跌的那部分，是承担系统性风险的报酬。它不需要天赋，只需要承受波动。</p>
+        <p>费率最低的指数基金，卖的就是纯贝塔。绝大多数主动基金长期跑不赢指数，原因就在这里。</p>
+      </div>
+    </div>
+
+    <div class="figure">
+      <svg viewBox="0 0 560 200" width="100%" style="max-width:560px" fill="none" xmlns="http://www.w3.org/2000/svg">
+        <g stroke="#d8d2c2" stroke-width=".9">
+          <path d="M60 172 L532 172"/><path d="M60 172 L60 22"/>
+        </g>
+        <path d="M60 160 C142 158 202 140 268 112 C336 84 420 62 526 46" stroke="#1f5a4a" stroke-width="2"/>
+        <path d="M60 160 L286 96" stroke="#a8823c" stroke-width="1.3" stroke-dasharray="5 4"/>
+        <circle cx="268" cy="112" r="3.6" fill="#1f5a4a"/>
+        <g font-family="PingFang SC,Arial" font-size="10.5" fill="#8a867a">
+          <text x="14" y="26">预期收益</text>
+          <text x="494" y="190">风险</text>
+          <text x="352" y="62" fill="#1f5a4a" font-size="11">有效前沿</text>
+        </g>
+      </svg>
+    </div>
+    <p class="fig-cap">有效前沿的含义：给定风险，能达到的最高收益。前沿下方是「承担了同样的风险却拿得更少」，前沿之上做不到；虚线与前沿的切点，是最优的风险资产组合。</p>
+
+    <h3>四类基金，四种赚钱逻辑</h3>
+    <div class="table-scroll">
+      <table class="matrix">
+        <thead><tr><th>类型</th><th>赚钱靠什么</th><th>它的风险来自哪</th><th>普通人该怎么看</th></tr></thead>
+        <tbody>
+          <tr><td class="nw">公募权益</td><td>选股与仓位，收管理费</td><td>相对排名压力导致风格漂移</td><td>看长期年化与最大回撤，不看单年冠军</td></tr>
+          <tr><td class="nw">指数 / ETF</td><td>纯贝塔，费率极低</td><td>市场本身，无法回避系统性下跌</td><td>适合作为底仓，关键是费率与跟踪误差</td></tr>
+          <tr><td class="nw">私募股权<button class="gloss" onclick="openModal('pe')" aria-label="术语：私募股权">?</button></td><td>企业成长与上市退出</td><td>流动性极差，周期长达七到十年</td><td>看的是投后能力与退出渠道，不是故事</td></tr>
+          <tr><td class="nw">对冲基金</td><td>多空对冲、杠杆、衍生品</td><td>策略容量与模型失效</td><td>看它在什么市场环境下会失效，而不是历史收益</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <p>第 022 讲把索罗斯和达利欧放在一起问「他们在对冲什么」，问得很准。索罗斯对冲的是<em>市场的错误认知</em>——他赚的是反身性带来的泡沫形成与破裂；达利欧对冲的是<em>经济周期的四种状态</em>（增长、通胀各自高于或低于预期），所以他做的是全天候配置，不预测方向。两个人的方法完全相反，共同点是：他们都很清楚自己在赌什么，以及赌错时怎么活下来。</p>
+
+    <p>第 025 讲那句「在投资的世界里，活得久才是王道」是这一章真正的结论。复利的前提是不中断：年化 15% 持续二十年，远胜过年化 40% 但第三年归零。所以基金选择的第一顺位不是收益率，是「这只基金在极端行情里会不会消失」——规模太小、单一策略、加杠杆、集中持仓，都是「消失」的候选。</p>
+  </section>
+
+  <section class="section" id="debt">
+    <h2><span class="no">07</span>债：最古老的金融契约</h2>
+    <p class="lead">第 5 章讲债，前面几讲却先讲了两件看起来不相干的事：货币到底怎么起源的，以及中国王朝为什么反复更替。这两件事都指向同一个结论——<strong>债比货币更古老，而财政危机是帝国崩溃的金融机制</strong>。</p>
+
+    <div class="info-grid two">
+      <div class="info-card">
+        <h4>货币不是从物物交换长出来的</h4>
+        <p>教科书说：先有以物易物，因为不方便才发明货币。但人类学与历史记录里，几乎没有纯物物交换的经济体，倒处处是「记账—欠条—结算」。</p>
+        <p>第 029 讲引的那条线是：<em>先有债，后有货币</em>。货币最初的功能不是「买东西」，是「记清楚谁欠谁多少」。这个顺序一颠倒，很多事就顺了：为什么最早的货币常是记账单位，为什么信用货币能脱离实物成立。</p>
+      </div>
+      <div class="info-card">
+        <h4>债务螺旋<button class="gloss" onclick="openModal('spiral')" aria-label="术语：债务螺旋">?</button>与王朝更替</h4>
+        <p>王朝中后期通常出现同一个循环：军费与官俸上升 → 财政缺口 → 加税或铸币贬值 → 农民实际负担加重 → 逃户与民变 → 镇压需要更多军费。</p>
+        <p>第 030 讲把它叫「债务螺旋」。它不是道德故事，是现金流故事：<em>当收入追不上刚性支出，唯一能做的就是向未来借，而未来已经被借完了</em>。</p>
+      </div>
+    </div>
+
+    <p>「李约瑟之问」的金融解释，是这本书里我最愿意推荐的一段。中国在宋代就有巨大的市场、技术和城市化水平，为什么工业革命没发生？第 031 讲给的答案不是「制度」或「文化」这种大词，而是很具体的：<em>没有一套能提供长期、低息、大规模资金的市场</em>。工业革命需要几十年才能回本的投入（矿山、铁路、工厂），而中国的资金主要流向土地、科举与典当，期限短、利率高、规模小。这不是「中国人不会做生意」，是资金的价格和期限结构不支持长周期投资。</p>
+
+    <div class="callout">
+      <div class="callout-t">这一讲能延伸出的判断</div>
+      一个经济体能不能长出长周期产业，看三个指标就够了：<strong>长期国债收益率高不高、股权融资通道通不通、破产能不能依法发生</strong>。前两个决定「钱敢不敢投长期项目」，第三个决定「投错了能不能退出」。三样都缺，资本就只能去炒房、放高利贷、做短平快的贸易。
+    </div>
+
+    <h3>三个容易被讲错的问题</h3>
+    <ul class="signal">
+      <li><b>中小企业融资难，难在信息不对称，不在银行冷血。</b>大企业有报表、有抵押、有评级，银行审核成本低；小企业三样都缺，银行只能靠关系型贷款或提高利率。解决路径不是「要求银行放贷」，是补信用信息基础设施（担保、征信、供应链数据）。</li>
+      <li><b>违约是必要的，不是道德败坏。</b>第 033 讲说「欠债不一定还钱」。如果债务一旦发生就必须全额偿还，那么一次外部冲击就会把企业永久锁死，资源无法重新配置。破产制度是让「错的判断」能被清算，这样价格信号才有效。</li>
+      <li><b>信用卡的利润不在手续费，在循环利息。</b>免息期是获客工具，真正的利润来自那部分还不上全额、开始滚循环利息的客户。所以银行的信用卡营销，瞄准的从来不是「按时还款的人」。</li>
+    </ul>
+
+    <div class="quote-block">
+      债是人类最古老的金融行为，它的历史比货币长，也比银行长。
+      <span class="quote-src">第 028 讲标题及其论证主线（归纳，非逐字引文）</span>
+    </div>
+  </section>
+
+  <section class="section" id="equity">
+    <h2><span class="no">08</span>股：来自欧洲的伟大创新</h2>
+    <p class="lead">第 6 章只有四讲，却是全书分量最重的四讲。因为股票背后站着两样东西：<strong>有限责任</strong>和<strong>所有权可分</strong>。这两样东西合起来，才让「陌生人把钱交给陌生人的生意」成为可能。</p>
+
+    <div class="info-grid two">
+      <div class="info-card">
+        <h4>有限责任：人类最重要的一次制度发明</h4>
+        <p>在它之前，做生意要拿全部身家兜底，一次沉船就能让人破产一辈子。所以生意只能是家族的事、熟人之间的事。</p>
+        <p>有限责任<button class="gloss" onclick="openModal('limited')" aria-label="术语：有限责任">?</button>把「投入的钱」和「人的其他财产」隔开：最坏情况是股份归零，不至于牵连家产。这一道隔离，才让大规模集资成为可能。</p>
+        <p>代价也很清楚：股东有动机去赌——赢了归自己，输了归债权人。所以后面才会有资本充足率、债权人保护、刺破公司面纱这些补丁。</p>
+      </div>
+      <div class="info-card">
+        <h4>股权工具与大航海</h4>
+        <p>远洋贸易的特点是：单次投入巨大、周期长、失败率高，但成功一次回报极高。这种风险结构，靠单个商人扛不住，靠借贷也不合适——债主要固定利息，不管你有没有赚到。</p>
+        <p>股份公司把这个风险结构对上了：<em>按份出钱、按份分红、按份承担损失、股份可以转让</em>。荷兰东印度公司是最早把这几条制度化的机构之一。</p>
+        <p>所以股票不是「炒的东西」，它从一开始就是为「长周期、高风险、大规模」的生意设计的融资工具。</p>
+      </div>
+    </div>
+
+    <h3>股东的权利，是一束不是一根</h3>
+    <p>第 036 讲问「中小股东的利益被谁代表」，这个问题在中国的语境里尤其具体。你买一手股票，拿到的不只是一个价格，还有一组权利：分红权、表决权、知情权、剩余财产分配权、优先认购权。问题是这些权利对小股东来说<em>行使成本高于收益</em>——开股东大会要请假去现场，投票的一票对结果毫无影响，看财报看不懂。</p>
+    <p>于是产生了委托代理<button class="gloss" onclick="openModal('agency')" aria-label="术语：委托代理">?</button>问题：管理层实际控制公司，股东只能通过董事会、独董、审计、股权激励、外部接管这几套机制去约束。每一套机制都有失效的方式——独董可能不独立，激励可能诱导做短期业绩，接管可能被毒丸挡住。所以公司治理没有「解决」，只有「平衡」。</p>
+
+    <div class="table-scroll">
+      <table class="matrix">
+        <thead><tr><th>约束机制</th><th>它怎么起作用</th><th>它最容易怎么失效</th></tr></thead>
+        <tbody>
+          <tr><td class="nw">董事会与独董</td><td>代表股东监督管理层决策</td><td>人选由管理层推荐，独立性靠自觉</td></tr>
+          <tr><td class="nw">股权激励</td><td>让管理层和股东的利益对齐</td><td>考核指标可被操纵，短期化倾向</td></tr>
+          <tr><td class="nw">外部接管</td><td>经营太差就被收购、管理层被换掉</td><td>反收购条款、控制权集中、行政干预</td></tr>
+          <tr><td class="nw">信息披露</td><td>让外部人看得见真实经营</td><td>选择性披露、财务粉饰、审计失守</td></tr>
+          <tr><td class="nw">法律与监管</td><td>事后追责，提高侵占成本</td><td>举证难、赔偿低、执法周期长</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h3>A 股和 H 股为什么同股不同价</h3>
+    <p>同一家公司，同一份权利，A 股和 H 股的价格长期差一到三成，有时更多。第 037 讲给的解释有四层，值得记住，因为它是「一价定律为什么会失效」的教科书案例：</p>
+    <div class="chain">
+      <div class="chain-item">
+        <div class="chain-n">1</div>
+        <div><div class="chain-t">资本不能自由流动</div>
+        <div class="chain-d">两个市场之间没有顺畅的套利通道，价格差没法被「买低卖高」抹平。这是最根本的一条。</div></div>
+      </div>
+      <div class="chain-item">
+        <div class="chain-n">2</div>
+        <div><div class="chain-t">投资者结构不同</div>
+        <div class="chain-d">A 股散户占比高，换手率高，更看重故事与流动性；H 股机构占比高，更看重分红与估值。两群人对同一资产的定价模型不同。</div></div>
+      </div>
+      <div class="chain-item">
+        <div class="chain-n">3</div>
+        <div><div class="chain-t">流动性与做空机制不同</div>
+        <div class="chain-d">能做空的市场，价格更容易反映坏消息；不能做空的市场，坏消息只能靠卖出表达，容易出现高估持续。</div></div>
+      </div>
+      <div class="chain-item">
+        <div class="chain-n">4</div>
+        <div><div class="chain-t">风险溢价不同</div>
+        <div class="chain-d">汇率预期、政策不确定性、退市与维权难度，都会被折进要求回报率里。要求回报率高，价格自然低。</div></div>
+      </div>
+    </div>
+
+    <div class="law-card">
+      <span class="law-k">这一章的判断标准</span>
+      判断一个市场「成不成熟」，不看指数涨跌，看三件事：<b>坏消息能不能被定价</b>（做空与融券）、<b>小股东能不能维权</b>（集体诉讼与赔偿）、<b>差公司能不能退市</b>。三条都通，价格才有资格叫价格；有一条不通，价格里就永远含着一块「制度折价」。
+    </div>
+  </section>
+
+  <section class="section" id="deriv">
+    <h2><span class="no">09</span>金融衍生品：是天使也是魔鬼</h2>
+    <p class="lead">第 7 章只有三讲，但它解决了一个很多人想不通的问题：<strong>衍生品不创造价值，为什么市场规模比现货还大</strong>？答案是——它创造的不是价值，是「风险的流动性」。</p>
+
+    <div class="info-grid">
+      <div class="info-card">
+        <h4>它从农田里长出来</h4>
+        <p>19 世纪芝加哥是谷物集散地，农民担心收割时价格跌，粮商担心收购时价格涨。双方签一份「未来某时按约定价交割」的合约，两边都锁定了价格。</p>
+        <p>这就是期货<button class="gloss" onclick="openModal('futures')" aria-label="术语：期货">?</button>的起点：它不是金融家的发明，是实体经济的对冲需求催生的。</p>
+      </div>
+      <div class="info-card">
+        <h4>三张脸</h4>
+        <p><b>股指期货</b>：把一篮子股票的价格风险做成一个可交易的合约，用来快速调仓位。</p>
+        <p><b>期权</b>：买的是「权利」不是「义务」，所以买方最大损失是权利金，卖方风险理论上无限。</p>
+        <p><b>互换</b>：交换两串现金流，比如固定利率换浮动利率。它解决的是「我想要另一种现金流结构」的需求。</p>
+      </div>
+      <div class="info-card">
+        <h4>零和，但不是零价值</h4>
+        <p>每一份合约都有对手方，一方的盈利就是另一方的亏损，所以它是零和的。但它把风险从「扛不住的人」转移给「扛得住的人」，这个转移本身有价值。</p>
+        <p>问题在于：当参与者不是为了对冲而是为了赌方向，杠杆会把零和变成「一方爆仓、连锁违约」。</p>
+      </div>
+    </div>
+
+    <h3>无风险套利与相对定价</h3>
+    <p>第 040 讲是这一章理论密度最高的一讲。核心逻辑只有一句：<em>同一个东西在不同地方必须同价，否则就有人套利<button class="gloss" onclick="openModal('arbitrage')" aria-label="术语：套利">?</button>，而套利会把价差抹平</em>。衍生品的价格因此不需要「预测未来」，只需要从现货价格和利率倒推出来——这叫相对定价。</p>
+    <p>期权定价公式之所以重要，不是因为它精确，而是因为它把「未来不确定」这件事，压缩成了几个可观测的参数（标的价格、行权价、波动率、期限、利率）。这带来一个反直觉的结论：<em>你不需要知道股票会涨还是会跌，也能给期权定一个合理价</em>。这也是为什么做市商能同时报出买价和卖价，而不承担方向性风险。</p>
+
+    <div class="callout">
+      <div class="callout-t">2015 与 2016：两次被误读的事件</div>
+      2015 年股灾期间，股指期货被指为「砸盘工具」，随后被严格限制。事实上期货更多是<b>跟随</b>现货、并提前反映预期，限制它反而让现货失去了对冲工具。2016 年 1 月 4 日与 7 日，熔断机制两次触发后即被暂停——磁吸效应让「快要熔断」本身成为卖出理由。这两个案例说明同一件事：<strong>衍生品与交易机制的设计，必须假设参与者会互相预判，而不是假设他们是理性的孤岛。</strong>
+    </div>
+
+    <p>所以「天使还是魔鬼」这个问题，答案不在工具本身，在三个条件：杠杆倍数有没有上限、参与者有没有足够的资本承受亏损、清算机制能不能防止连锁违约。三条守住，它是风险转移器；任何一条破了，它就变成加速器。</p>
+  </section>
+
+  <section class="section" id="pricing">
+    <h2><span class="no">10</span>资产定价：给不确定性标一个价</h2>
+    <p class="lead">第 8 章是全书最「硬」的一章，也是最能改变直觉的一章。它要回答的问题很朴素：<strong>为什么有些资产预期收益高，有些低</strong>？答案不是「风险越大收益越高」这种口号，而是一条更精确的规则——只有<em>无法分散的风险</em>才能拿到补偿。</p>
+
+    <h3>风险三剑客：方差、偏度、峰度</h3>
+    <div class="info-grid">
+      <div class="info-card">
+        <h4>方差：抖得厉害不厉害</h4>
+        <p>衡量收益围绕均值的离散程度。方差大，说明每天的涨跌幅度大，持有体验差。</p>
+        <p>但方差只描述「波动大小」，不描述「往哪边偏」，所以只看方差会漏掉最要命的东西。</p>
+      </div>
+      <div class="info-card">
+        <h4>偏度：坏消息在哪一边</h4>
+        <p>负偏度意味着「大多数时候小赚，偶尔一次巨亏」。很多高杠杆策略、卖期权策略，收益曲线就是负偏的——平时稳得像存款，崩起来一次归零。</p>
+        <p>所以看一个策略，先问「它的偏度是正还是负」，比看年化收益重要得多。</p>
+      </div>
+      <div class="info-card">
+        <h4>峰度：极端事件多不多</h4>
+        <p>峰度高，说明「平稳的日子很多，极端的日子也很多」，中间地带少。金融收益率普遍是尖峰厚尾，比正态分布更容易出现极端值。</p>
+        <p>这就是「十年一遇」的危机总在五年内出现两次的原因——模型用正态分布估概率，把尾巴估薄了。</p>
+      </div>
+    </div>
+
+    <h3>同涨同跌背后的那根线</h3>
+    <p>第 043 讲问：为什么 A 股大盘一跌，几千只股票几乎一起跌？因为每只股票里都含有一部分「跟整个市场一起动」的成分，这部分就是系统性风险，用贝塔衡量。剩下的部分是个体风险，可以通过组合分散掉。</p>
+    <p>这条区分推出一条重要结论：<em>市场不会为「你可以自己分散掉的风险」付钱</em>。你重仓一只股票承担的巨大波动，其中大部分是免费的风险——不增加预期收益，只增加波动。所以理性的做法不是「选一只好股票然后扛」，而是「先分散掉免费风险，再为剩下的系统性风险获取补偿」。</p>
+
+    <div class="figure">
+      <svg viewBox="0 0 560 180" width="100%" style="max-width:560px" fill="none" xmlns="http://www.w3.org/2000/svg">
+        <g stroke="#d8d2c2" stroke-width=".8"><path d="M60 152 L530 152"/><path d="M60 152 L60 22"/></g>
+        <path d="M60 126 C130 78 190 56 300 50 C400 45 470 44 528 44" stroke="#1f5a4a" stroke-width="1.8"/>
+        <path d="M60 44 L528 44" stroke="#a8823c" stroke-width="1" stroke-dasharray="4 4"/>
+        <g font-family="Arial" font-size="9.5" fill="#8a867a">
+          <text x="26" y="26">风险</text><text x="512" y="168">持股数量</text>
+          <text x="380" y="32" fill="#a8823c">系统性风险，分散不掉</text>
+          <text x="74" y="76" fill="#1f5a4a">组合总风险</text>
+          <text x="96" y="146" fill="#8a867a">个体风险，可分散</text>
+        </g>
+      </svg>
+    </div>
+    <p class="fig-cap">分散化的边际效果递减：持股到二三十只，个体风险基本消掉；再增加只是摊薄，无法再降低总风险。</p>
+
+    <h3>从理论到估值：四把尺子</h3>
+    <div class="table-scroll">
+      <table class="matrix">
+        <thead><tr><th>方法</th><th>怎么算</th><th>适合什么公司</th><th>最容易错在哪</th></tr></thead>
+        <tbody>
+          <tr><td class="nw">绝对估值（DCF）</td><td>预测未来自由现金流，按加权资本成本折现</td><td>现金流稳定、可预测的成熟企业</td><td>折现率差 1%，估值差两三成；终值假设占了大头</td></tr>
+          <tr><td class="nw">相对估值（PE）</td><td>股价除以每股收益，和同业比</td><td>盈利稳定、行业可比性强</td><td>周期股在盈利高点时 PE 最低，看起来最便宜</td></tr>
+          <tr><td class="nw">市净率（PB）</td><td>股价除以每股净资产</td><td>银行、地产等重资产行业</td><td>账面价值可能严重偏离真实价值（坏账、贬值）</td></tr>
+          <tr><td class="nw">市销率（PS）</td><td>市值除以营业收入</td><td>尚未盈利的成长型企业</td><td>收入不等于利润，也不等于现金流</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <p>夏普比率<button class="gloss" onclick="openModal('sharpe')" aria-label="术语：夏普比率">?</button>的意义，是把「收益」和「风险」压成一个数：每承担一单位波动，拿到多少超额收益。它的用处是横向比较——两个基金一个年化 20% 一个 12%，看似前者更好，但如果前者的波动是后者的三倍，夏普比率会告诉你后者其实更优。它的局限也很明确：它把「向上波动」和「向下波动」同等看待，而投资者只讨厌后者。</p>
+
+    <p>因子模型讲的是另一件事：收益里有一部分能被「共同的特征」解释。市场因子之外，规模（小盘股长期跑赢）和价值（低估值长期跑赢）是最有名的两个。第 047 讲的「投机因子」则更本土：A 股里那些高换手、高波动、像彩票一样的股票，长期收益反而更低——因为买它们的人是在为「暴富的可能性」付费，而不是为收益付费。</p>
+  </section>
+
+  <section class="section" id="emh">
+    <h2><span class="no">11</span>有效市场：价格到底对不对</h2>
+    <p class="lead">第 9 章处理的是一组很容易被说成口号的概念。先把定义摆正：<strong>有效市场<button class="gloss" onclick="openModal('emh')" aria-label="术语：有效市场">?</button>不是说「价格永远正确」，而是说「你没法稳定地靠已知信息赚超额收益」</strong>。这两句话差别很大。</p>
+
+    <div class="info-grid">
+      <div class="info-card">
+        <h4>弱式有效</h4>
+        <p>历史价格信息已经被充分反映，所以看 K 线、算均线、找形态，赚不到稳定超额收益。</p>
+        <p>这条最容易被反驳也最容易被误用：技术分析在短期内偶尔有效，但很难持续、很难扣除交易成本后仍有剩余。</p>
+      </div>
+      <div class="info-card">
+        <h4>半强式有效</h4>
+        <p>所有公开信息（财报、公告、新闻）都已被反映，所以「读完财报再买」没有超额收益。</p>
+        <p>实证上，A 股在半强式上明显不足：财报公布后的漂移、公告后的过度反应都长期存在。这是主动管理还有空间的地方。</p>
+      </div>
+      <div class="info-card">
+        <h4>强式有效</h4>
+        <p>连内幕信息也被反映。这个假设在任何市场都不成立——内幕交易的存在本身就证明了它不成立。</p>
+        <p>它的价值是作为参照系：越接近强式，越应该买指数；越远离，主动管理的空间越大，但也要问「这个空间凭什么轮到我」。</p>
+      </div>
+    </div>
+
+    <h3>摩擦：为什么价格会「错得离谱又很久」</h3>
+    <p>第 051 讲标题里的「摩擦，摩擦，似魔鬼的步伐」说的是：即使价格是错的，纠正它也需要成本，而成本会让错误持续。</p>
+    <ul class="signal">
+      <li><b>涨跌停</b>：单日价格被限制在 ±10%（ST 股 ±5%），本意是给情绪降温，副作用是「想卖卖不掉」，坏消息需要多日才能释放完，反而延长了下跌。</li>
+      <li><b>熔断</b>：2016 年 1 月引入，阈值 5% 与 7%。磁吸效应让接近阈值时抛售加速，两次触发后即暂停。</li>
+      <li><b>做空成本</b>：融券券源有限、成本高，看空的人无法充分表达，价格就更容易长期高估。</li>
+      <li><b>交易成本与容量</b>：套利策略规模一大就自我消灭——你能发现的价差，别人也能发现，最后价差小于成本。</li>
+    </ul>
+
+    <p>噪音交易者<button class="gloss" onclick="openModal('noise')" aria-label="术语：噪音交易者">?</button>那一讲解释了一个悖论：如果市场里都是理性人，价格应该很有效；但现实中大量参与者按情绪、故事、热点交易，价格就会偏离。更麻烦的是，理性人未必能纠正它——因为「非理性可以持续得比你撑得久」。凯恩斯那句「市场保持非理性的时间，可能长过你保持不破产的时间」，说的就是这件事。</p>
+
+    <p>第 053 讲的基金挤兑，是「流动性错配」的经典形态：基金的资产是不动产或低流动性债券，负债却是「随时可赎回」。一旦有人开始赎回，基金经理只能折价卖资产，净值下跌又引发更多赎回。这与银行挤兑是同一个结构——<em>短负债、长资产，靠信心维持</em>。所以监管对货基、对开放式基金都有流动性要求，本质是给这个结构加一道缓冲。</p>
+
+    <div class="law-card">
+      <span class="law-k">这一章最实用的一句</span>
+      判断「市场有效不有效」，标准不是「价格对不对」，而是<b>「错误能不能被稳定地利用」</b>。能被利用的错误叫机会，不能被利用的错误叫风险。前者需要信息优势、资金优势或制度优势，三者都没有的人，默认自己处在有效市场里，是最安全的假设。
+    </div>
+  </section>
+
+  <section class="section" id="behavior">
+    <h2><span class="no">12</span>投资者偏误：听过很多道理，仍然过不好这一生</h2>
+    <p class="lead">第 10 章的标题本身就是一句自嘲。它讲的是：<strong>人不是理性的，而且不是随机地不理性——偏向是有方向的、可预测的</strong>。这一点很关键：如果偏误是随机的，它会在市场里互相抵消；正因为有方向，它才会形成系统性的价格扭曲。</p>
+
+    <div class="info-grid two">
+      <div class="info-card">
+        <h4>前景理论<button class="gloss" onclick="openModal('prospect')" aria-label="术语：前景理论">?</button>：三个反直觉的设定</h4>
+        <p><b>参考点</b>：人评价盈亏看的是「相对买入价」，不是绝对财富。所以同一只股票，10 元买入的人和 20 元买入的人，感受完全相反。</p>
+        <p><b>损失厌恶</b>：亏 100 元的痛，大约是赚 100 元的快感的两倍。于是人倾向于「赚一点就跑、亏了死扛」——截断利润，让亏损奔跑。</p>
+        <p><b>概率权重</b>：人高估小概率（买彩票、买妖股），低估大概率（不买保险、不做体检）。</p>
+      </div>
+      <div class="info-card">
+        <h4>四个常见偏误，四种赚钱方式</h4>
+        <p><b>内行陷阱</b>：越熟悉越自信，把「知道名字」误当「看懂生意」。</p>
+        <p><b>羊群效应</b>：不看基本面，看别人买没买。它制造趋势，也制造泡沫。</p>
+        <p><b>保守主义</b>：新信息来了也不改判断，只微调。</p>
+        <p><b>过度自信</b>：高估自己的判断精度，于是过度交易、集中持仓、加杠杆。</p>
+        <p><b>框架效应</b>：同一事实换个说法，选择就变（「成功率 90%」优于「失败率 10%」）。</p>
+      </div>
+    </div>
+
+    <div class="table-scroll">
+      <table class="matrix">
+        <thead><tr><th>偏误</th><th>典型表现</th><th>它造成的价格扭曲</th><th>防守动作</th></tr></thead>
+        <tbody>
+          <tr><td class="nw">损失厌恶</td><td>赚 10% 就卖，亏 30% 不卖</td><td>强势资产被过早卖出，弱势资产堆积</td><td>买入前写好卖出条件，不临场决定</td></tr>
+          <tr><td class="nw">过度自信</td><td>频繁交易、集中押注、上杠杆</td><td>换手率高的账户长期跑输</td><td>限制交易次数，记录每次决策的理由</td></tr>
+          <tr><td class="nw">羊群效应</td><td>追热点、追排名、追爆款基金</td><td>热门资产被高估，冷门被低估</td><td>把「多少人买」从决策依据里删掉</td></tr>
+          <tr><td class="nw">框架效应</td><td>被收益率展示方式影响选择</td><td>营销话术比基本面更影响资金流</td><td>统一换算成「同一口径的年化与回撤」</td></tr>
+          <tr><td class="nw">有限注意力</td><td>只看得见热搜上的公司</td><td>冷门信息反应不足，热点过度反应</td><td>建立固定观察清单，不靠推送决定看什么</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <p>这一章最容易被读成「所以我要克服人性」，但那基本做不到。书里更实用的态度是：<em>不要指望自己变理性，要设计一个让不理性造成损失最小化的机制</em>。具体就三条——把决策频率降下来（少看盘）、把决策规则写下来（买前定好卖的条件）、把仓位控制在自己能睡着觉的水平。行为金融的用处，不是让你变成机器人，是让你在情绪来的时候，还有一个事先设好的护栏。</p>
+  </section>
+
+  <section class="section" id="masters">
+    <h2><span class="no">13</span>五位大师：五种活法</h2>
+    <p class="lead">第 11 章讲了五个人。这一章读起来像故事，实际是一张<strong>方法适用条件表</strong>：每一种方法都对应一种市场环境、一种资金性质、一种性格。把它们混在一起学，就会变成「听谁的都对，做起来都不对」。</p>
+
+    <div class="table-scroll">
+      <table class="matrix">
+        <thead><tr><th>人物</th><th>方法内核</th><th>成立的前提</th><th>失效或代价</th></tr></thead>
+        <tbody>
+          <tr><td class="nw">杰西·利弗莫尔</td><td>读盘、顺势、重仓加杠杆</td><td>流动性极好、趋势明显、能承受剧烈回撤</td><td>四次破产，最终自杀；方法赢了，人没赢</td></tr>
+          <tr><td class="nw">威廉·江恩</td><td>时间周期、几何角度、技术形态</td><td>市场存在可重复的周期结构</td><td>规则模糊、事后解释力强、可证伪性弱</td></tr>
+          <tr><td class="nw">巴菲特与芒格</td><td>护城河<button class="gloss" onclick="openModal('moat')" aria-label="术语：护城河">?</button>、能力圈、安全边际</td><td>长期资金、低换手、能看懂生意</td><td>需要极长的等待；规模越大，可选标的越少</td></tr>
+          <tr><td class="nw">乔治·索罗斯</td><td>反身性<button class="gloss" onclick="openModal('reflexivity')" aria-label="术语：反身性">?</button>：认知与现实的互相塑造</td><td>能找到「共识与基本面脱节」的临界点</td><td>判断时机极难，错一次代价巨大；不可复制</td></tr>
+          <tr><td class="nw">彼得·林奇</td><td>从生活中发现公司，PEG 与翻倍股</td><td>愿意做大量调研、分散持有、长期跟踪</td><td>基金规模变大后无法继续买小公司</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <p>反身性值得单独说一句，因为它是这五个人里最有理论含量、也最容易被讲玄的一个概念。它的意思是：<em>价格不只是对基本面的反映，价格本身会改变基本面</em>。股价上涨让公司更容易融资、更容易并购、更容易吸引人才，于是基本面真的变好了，价格又被「证明」是对的。这个循环在上涨时自我强化，在下跌时自我加速。索罗斯赚的就是这个循环从强化转向破裂的那一段——不是预测方向，是识别「共识已经脱离现实，而现实正在被共识扭曲」的状态。</p>
+
+    <div class="callout">
+      <div class="callout-t">五个人的共同点，不在方法</div>
+      他们的方法互相矛盾：一个顺势重仓，一个长期持有，一个找泡沫破裂。共同点是另外三样——<strong>都有自己的止损或退出规则</strong>、<strong>都不在能力圈外下重注</strong>、<strong>都活了很久</strong>。方法可以学，这三样只能自己练。所以「学大师」的正确姿势不是抄作业，是看他怎么处理错误。
+    </div>
+  </section>
+
+  <section class="section" id="corporate">
+    <h2><span class="no">14</span>公司的金融决策：从借钱到分红</h2>
+    <p class="lead">第 12 到 15 章是全书最长的一段，因为它换了一个视角：前面都是「投资者怎么看市场」，这里变成「企业怎么做决策」。四章分别对应四件事——<strong>钱从哪来、上不上市、怎么治理、赚了怎么分</strong>。</p>
+
+    <h3>资本结构：MM 定理与它的两个补丁</h3>
+    <p>MM 定理<button class="gloss" onclick="openModal('mm')" aria-label="术语：MM 定理">?</button>的原始结论很反直觉：在一个没有税、没有破产成本、信息完全的世界里，<em>公司借钱还是发股，不影响它的价值</em>。因为价值由资产产生的现金流决定，跟现金流怎么切给股东和债权人无关。</p>
+    <p>现实里有两个补丁把它修正了：<b>税盾</b>——利息可以在税前扣除，借债能省税，所以有负债的公司价值更高；<b>财务困境成本</b>——负债太高，一旦经营波动就可能违约，客户不敢下单、员工流失、供应商收紧账期，这些真实损失会抵消税盾的好处。两个力一正一负，就形成了「最优资本结构」：在税盾收益和困境成本相等的那一点。</p>
+
+    <div class="info-grid two">
+      <div class="info-card">
+        <h4>IPO：融资还是圈钱</h4>
+        <p>第 065 讲的判断很克制：IPO 同时是融资、是定价、是原股东退出、是品牌背书。四件事同时发生，所以「圈钱」和「融资」在现象上常常无法区分。</p>
+        <p>可观察的信号有三条：<em>募投项目是否具体</em>、<em>上市前是否大额分红</em>、<em>锁定期结束后减持的节奏</em>。三条都指向「只想卖股票」的，就该警惕。</p>
+        <p>另一个常被忽略的点：IPO 存在系统性折价（发行价通常低于上市首日价），这是给认购者的风险补偿，不是「公司亏了」。</p>
+      </div>
+      <div class="info-card">
+        <h4>壳价值<button class="gloss" onclick="openModal('shell')" aria-label="术语：壳价值">?</button>：制度溢价的样本</h4>
+        <p>当上市资格是稀缺的、审批是漫长的，一家没有业务的公司也会因为「可以装资产进去」而具有价格。这不是估值，是买牌照。</p>
+        <p>注册制推进后，壳价值系统性下降——这是检验「制度改革有没有真实效果」最直观的指标之一。</p>
+        <p>对投资者来说，壳公司的风险在于：重组能否成功、注入资产质量如何，两个都不由你决定。</p>
+      </div>
+    </div>
+
+    <h3>红筹与 VIE：一条被设计出来的路</h3>
+    <p>第 067 讲讲红筹，核心是一张图：境内经营实体的利润，要通过一系列协议（而不是股权）转移到境外上市主体，因为某些行业对外资持股有限制。这套协议控制结构就是 VIE<button class="gloss" onclick="openModal('vie')" aria-label="术语：VIE">?</button>。</p>
+    <p>它的精巧之处在于「用合同替代股权」，它的脆弱之处也在这里：<em>合同的可执行性依赖于当地法律与监管态度</em>。所以 VIE 架构的公司，风险清单里永远有一条「协议控制可能不被认可」。这不是理论风险，是结构性的。</p>
+
+    <h3>并购：三种动机，一种失败</h3>
+    <ul class="signal">
+      <li><b>协同</b>：两边合起来成本更低或收入更高，这是唯一创造价值的动机。但要小心「协同效应」被当成一个可以随便填的数字。</li>
+      <li><b>代理动机</b>：管理层想做大自己的盘子，于是用股东的钱去买增长。规模变大，薪酬和权力也变大。</li>
+      <li><b>赢家的诅咒</b>：竞标中出价最高的人，往往是对标的估值最乐观的人。所以「赢了」经常等于「买贵了」。实证上，并购方股价在公告日平均下跌，就是这个原因。</li>
+    </ul>
+
+    <h3>财报：三分钟能看出什么</h3>
+    <div class="pipeline">
+      <div class="p-item">
+        <div class="p-n">表一</div>
+        <div class="p-t">资产负债表</div>
+        <div class="p-d">某一时点的家底：有多少资产、欠多少、净资产多少。先看资产负债率与有息负债规模。</div>
+      </div>
+      <div class="p-item">
+        <div class="p-n">表二</div>
+        <div class="p-t">利润表</div>
+        <div class="p-d">一段时间的经营成果。看毛利率趋势、费用率变化、利润里有多少来自主营业务。</div>
+      </div>
+      <div class="p-item">
+        <div class="p-n">表三</div>
+        <div class="p-t">现金流量表</div>
+        <div class="p-d">真金白银的进出。经营活动现金流长期低于净利润，说明利润没有变成钱。</div>
+      </div>
+      <div class="p-item">
+        <div class="p-n">交叉</div>
+        <div class="p-t">三张表对账</div>
+        <div class="p-d">利润、现金、净资产三者的变动必须能互相解释。解释不通的地方，就是该追问的地方。</div>
+      </div>
+    </div>
+
+    <h3>分红与回购：把钱还给股东的两条路</h3>
+    <p>第 15 章讲分红，起点是一个很朴素的问题：公司赚了钱，为什么不全部留下再投资？答案是<em>边际投资回报递减</em>。当公司找不到能赚钱的新项目，把现金留在账上只会被乱花或贬值，于是分红变成更优选择。所以「高分红」不一定是好公司，「不分红」也不一定是坏公司——要看它处在生命周期的哪一段。</p>
+    <p>回购的意义则更微妙。第 075 讲问「回购是股价被低估的信号吗」，答案是：<em>有时是，有时是管理层在托股价</em>。区分的方法看两件事——回购的股份是注销还是转成库存股（注销才真正提升每股价值），以及回购资金来自经营现金流还是借债（借债回购是加杠杆托市）。</p>
+    <p>「高送转」则是纯粹的账面游戏：把一股拆成两股，股价减半，总市值不变。它不创造任何价值，唯一的作用是降低单股价格、增加流动性幻觉。第 076 讲把它叫「秘密」，其实秘密就是——没有秘密。</p>
+  </section>
+
+  <section class="section" id="crisis">
+    <h2><span class="no">15</span>创新、监管与危机：三位一体</h2>
+    <p class="lead">第 16 章是全书最有历史感的一章。它把三样东西放在一个循环里：<strong>创新绕开监管，监管追上创新，追的过程积累出新风险，最后以危机的方式清算</strong>。这个循环不是金融的病症，是金融的代谢方式。</p>
+
+    <div class="chain">
+      <div class="chain-item">
+        <div class="chain-n">1</div>
+        <div><div class="chain-t">创新：找到监管没覆盖的地方</div>
+        <div class="chain-d">第 077 讲说「金融创新的本质是思想革命」。多数创新的动机很朴素：绕开资本约束、绕开利率管制、绕开准入限制。绕开的同时，风险也搬到了监管看不见的地方。</div></div>
+      </div>
+      <div class="chain-item">
+        <div class="chain-n">2</div>
+        <div><div class="chain-t">监管：把风险重新装回笼子</div>
+        <div class="chain-d">第 078 讲用「逆熵」形容监管——系统自发走向混乱，监管是外部注入的秩序。但监管永远慢半拍，因为它只能对已经发生的事作出反应。</div></div>
+      </div>
+      <div class="chain-item">
+        <div class="chain-n">3</div>
+        <div><div class="chain-t">积累：风险从表内搬到表外再搬回来</div>
+        <div class="chain-d">巴塞尔协议<button class="gloss" onclick="openModal('basel')" aria-label="术语：巴塞尔协议">?</button>提高资本要求，银行就把资产移到表外；监管追上表外，风险又以新的形式回到表内。中国 2008 年后的影子银行扩张，走的是同一条路。</div></div>
+      </div>
+      <div class="chain-item">
+        <div class="chain-n">4</div>
+        <div><div class="chain-t">危机：信用崩塌</div>
+        <div class="chain-d">第 082 讲的判断是：金融危机的本质不是价格下跌，是<em>信用链条断裂</em>。价格下跌只是表象，真正致命的是「谁也不敢相信谁」——拆借停摆、抵押品拒收、清算失灵。</div></div>
+      </div>
+      <div class="chain-item">
+        <div class="chain-n">5</div>
+        <div><div class="chain-t">清算之后，进入下一轮</div>
+        <div class="chain-d">危机会淘汰一批机构、改写一批规则，然后新的创新在新规则的边缘重新长出来。这就是「新陈代谢」四个字的含义。</div></div>
+      </div>
+    </div>
+
+    <div class="info-grid two">
+      <div class="info-card">
+        <h4>巴塞尔协议的三次收紧</h4>
+        <p><b>1988 年（巴 I）</b>：首次统一资本充足率口径，核心资本至少 4%，总资本至少 8%。起因是跨国银行的资本标准不一致，谁资本薄谁占便宜。</p>
+        <p><b>2004 年（巴 II）</b>：引入内部评级法，允许银行用自己的模型算风险权重。问题是模型可以被优化，风险权重被系统性低估。</p>
+        <p><b>2010 年（巴 III）</b>：危机后的修补——提高核心资本、加杠杆率上限、加流动性覆盖率（LCR）。核心思路是：<em>不能再只依赖银行自己的模型</em>。</p>
+      </div>
+      <div class="info-card">
+        <h4>「4 万亿」与十年监管周期</h4>
+        <p>2008 年的四万亿刺激，让银行信贷在两年内大幅扩张。信贷扩张带来两个后果：地方融资平台与房地产的债务堆积，以及影子银行作为「绕额度」通道的兴起。</p>
+        <p>2017 年以后，监管转向「去杠杆、治乱象」，同业、理财、委外被逐项规范。2018 年资管新规落地，刚兑被打破，影子银行规模收缩。</p>
+        <p>这一段的读法：<em>不是「放与收」的摇摆，是同一套体系在不同风险下的必然反应</em>。放的时候要增长，收的时候要防系统性风险，两个目标天然冲突。</p>
+      </div>
+    </div>
+
+    <p>第 083 讲问「金融危机真的是资本主义的不治之症吗」，书里给的答案偏中性：危机是金融体系的<em>周期性代谢</em>，不是绝症，但也不能被消除。明斯基的说法更狠：稳定本身就孕育不稳定——长时间的平稳会让参与者逐渐加杠杆、放松标准，直到某个冲击让整条链反转。所以监管的目标从来不是「消灭危机」，是「让危机不那么深、不那么连锁」。</p>
+
+    <div class="callout">
+      <div class="callout-t">这一章对普通人的意义</div>
+      你无法预测危机，但可以准备三件事：<strong>不要把全部资产放在同一个流动性假设上</strong>（比如都押在房产）、<strong>不要用短期负债去持有长期资产</strong>（这是所有爆仓的共同结构）、<strong>留出能在极端行情里不动用的现金</strong>。危机里真正让人出局的，往往不是价格跌了多少，是「被迫在低点卖出」。
+    </div>
+  </section>
+
+  <section class="section" id="fintech">
+    <h2><span class="no">16</span>科技金融：正在成为现实的未来</h2>
+    <p class="lead">第 17 章写于 2020 年，是全书时效性最强、也最需要打折读的一章。它的框架仍然有效：<strong>技术对金融的改造，发生在触达、成本、风控三处</strong>；但它对具体公司的判断，已经被随后的监管变化改写。</p>
+
+    <div class="info-grid">
+      <div class="info-card">
+        <h4>触达：从网点到手机</h4>
+        <p>传统金融的获客成本高在「网点+人工」，所以只服务能带来足够利润的客户。移动支付把边际获客成本压到接近于零，于是长尾用户第一次被覆盖。</p>
+        <p>这就是「普惠」的技术基础：不是机构变善良了，是服务一个用户的成本变了。</p>
+      </div>
+      <div class="info-card">
+        <h4>成本：从人工审核到自动决策</h4>
+        <p>一笔小额贷款的审核成本若高于利息收入，就永远做不成生意。数据风控把单笔审核成本压到几元，小额高频的信贷才成立。</p>
+        <p>代价是：风控模型的质量依赖数据质量，而数据来自用户行为——这直接引出隐私与公平问题。</p>
+      </div>
+      <div class="info-card">
+        <h4>风控：从抵押到行为</h4>
+        <p>传统风控看抵押品和财报，所以只服务有资产的人。数据风控看交易、履约、社交行为，理论上可以给「没有抵押品但有稳定行为」的人定价。</p>
+        <p>问题在于模型的可解释性与顺周期性：经济下行时，行为数据同时恶化，模型会集体收紧，形成「技术性惜贷」。</p>
+      </div>
+    </div>
+
+    <h3>蚂蚁：一个平台生态的四层结构</h3>
+    <div class="pipeline">
+      <div class="p-item">
+        <div class="p-n">L1</div>
+        <div class="p-t">支付</div>
+        <div class="p-d">入口。解决信任与结算，同时沉淀交易数据。</div>
+      </div>
+      <div class="p-item">
+        <div class="p-n">L2</div>
+        <div class="p-t">理财</div>
+        <div class="p-d">把支付账户里的闲钱导成货币基金，完成第一层资金沉淀。</div>
+      </div>
+      <div class="p-item">
+        <div class="p-n">L3</div>
+        <div class="p-t">信贷</div>
+        <div class="p-d">用行为数据给个人与小商户放贷，资产再通过 ABS 卖出去。</div>
+      </div>
+      <div class="p-item">
+        <div class="p-n">L4</div>
+        <div class="p-t">信用</div>
+        <div class="p-d">把评分输出给外部机构，从「做业务」变成「卖能力」。</div>
+      </div>
+    </div>
+    <p class="note">四层结构是按第 086 讲「数据驱动的金融平台生态」的叙述整理的，不是原书图示。真正让它成立的不是技术，是「支付带来的高频数据 + 电商场景带来的真实交易」这两样别人没有的东西。</p>
+
+    <h3>比特币、区块链、智能合约</h3>
+    <div class="info-grid">
+      <div class="info-card">
+        <h4>比特币是什么</h4>
+        <p>第 088 讲的结论偏冷静：它更像「数字黄金」而不是货币。总量上限 2100 万枚、去中心化记账、无发行主体。</p>
+        <p>它的价值来源是共识与稀缺性，不是现金流，所以无法用贴现模型估值——这也意味着它的价格没有锚。</p>
+      </div>
+      <div class="info-card">
+        <h4>区块链<button class="gloss" onclick="openModal('blockchain')" aria-label="术语：区块链">?</button>改变了什么</h4>
+        <p>本质是「分布式账本 + 共识机制」：不再需要一个中心机构来确认「这笔账是真的」，而是让多方共同记账、互相校验。</p>
+        <p>它真正省掉的是「信任成本」，所以最适合的场景是多方参与、互不信任、需要共同记账的地方（清算、溯源、票据）。</p>
+      </div>
+      <div class="info-card">
+        <h4>智能合约<button class="gloss" onclick="openModal('smart')" aria-label="术语：智能合约">?</button>：如果……则……</h4>
+        <p>把合同条款写成代码，条件满足时自动执行。它解决的是「约定了却不执行」的问题。</p>
+        <p>局限在于：代码无法处理现实世界的模糊与争议，链上执行的前提是「事实能被可靠地喂进来」，而这一步仍然依赖中心化预言机。</p>
+      </div>
+    </div>
+
+    <p>第 091、092 讲的两个词——「微粒社会」与「信用社会」——是这一章真正的落点。前者说的是：数据让每个人的行为都被细粒度记录，定价可以从「按群体」变成「按个人」；后者说的是：当行为可量化，信用就从一个模糊的评价变成可计算的分数，而这个分数会决定你能借多少钱、付多少保费、甚至能不能租到房。这两件事的效率收益很大，代价也很实在：<em>被记录的人失去了「不被计算」的权利</em>。</p>
+
+    <div class="callout">
+      <div class="callout-t">读这一章必须打的折扣</div>
+      书稿完成于 2020 年上半年。此后发生的三件事，直接改写了本章的判断：<strong>2020 年 11 月蚂蚁集团上市暂缓</strong>，平台金融的监管框架被重写；<strong>2021 年起对加密资产交易与挖矿的清理</strong>，比特币在中国的场景基本消失；<strong>数据安全法与个人信息保护法</strong>相继实施，数据采集与跨机构使用的边界被重新划定。所以这一章应当读作「技术可能性的地图」，而不是「行业格局的预测」。
+    </div>
+  </section>
+
+  <section class="section" id="method">
+    <h2><span class="no">17</span>把六个思维搬回人生</h2>
+    <p class="lead">第 18 章的标题就是全书最锋利的一句话：<strong>金融其实是人生决策</strong>。前面十七章讲的是机构和市场，这一章把同一套思维折回到个人账本上——你的房贷、保险、职业选择、定投，用的都是同一批工具。</p>
+
+    <div class="table-scroll">
+      <table class="matrix">
+        <thead><tr><th>场景</th><th>该用哪个思维</th><th>具体怎么算</th><th>常犯的错</th></tr></thead>
+        <tbody>
+          <tr><td class="nw">房贷选年限</td><td>贴现 + 杠杆</td><td>把未来的月供按你的资金机会成本折现，比较「多贷的钱拿去投资能不能跑赢利率」</td><td>只看月供高低，不看总利息与机会成本</td></tr>
+          <tr><td class="nw">要不要提前还款</td><td>贴现</td><td>比较房贷利率与你能稳定获得的税后收益率；利率低、投资能力强，就不急着还</td><td>把「无债一身轻」当成财务最优</td></tr>
+          <tr><td class="nw">买不买保险</td><td>风险</td><td>只保「发生概率低、一旦发生扛不住」的风险；能扛住的小损失不买</td><td>把保险当理财，追求返还与收益</td></tr>
+          <tr><td class="nw">跳槽去创业公司</td><td>预期 + 风险</td><td>期权价值 = 成功概率 × 退出价值，再按时间折现；同时算清「失败后多久能恢复」</td><td>把期权的账面价值当成现金收入</td></tr>
+          <tr><td class="nw">每月定投</td><td>复利</td><td>关键变量是「年限」与「不中断」，不是「买在最低点」</td><td>跌了就停，涨了才加</td></tr>
+          <tr><td class="nw">个人信用</td><td>信用</td><td>按时还款、控制负债率、避免频繁查询；信用分直接决定你的资金成本</td><td>把小额逾期当无所谓</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <p>这六行里，最容易被低估的是「贴现」。人对时间的直觉是线性的：三十年房贷的利息看起来是本金的一倍，很吓人；但把三十年的月供按 4% 折现，真实负担远小于名义总额。反过来，人又容易高估远期收益：一份「十年后可能值一千万」的期权，按 20% 折现率折回来，今天只值一百多万，再乘上成功概率，可能还不如一份确定的薪水。</p>
+
+    <div class="law-card">
+      <span class="law-k">第 18 章的落点</span>
+      金融思维不是教你炒股，是教你<b>把「时间」当成一个可以计算的东西</b>。一旦时间可计算，很多「感觉上划算」的选择会翻过来：早拿钱不一定好（如果利率很低）、晚付钱不一定亏（如果通胀更高）、稳定不一定安全（如果技能在贬值）。<em>所谓金融素养，就是在做人生选择时，自动地在心里折一次现。</em>
+    </div>
+
+    <div class="quote-block">
+      金融其实是人生决策。
+      <span class="quote-src">第 18 章章题（原书目录原文）</span>
+    </div>
+  </section>
+
+  <section class="section" id="quotes">
+    <h2><span class="no">18</span>金句：能核到位置的，与只是讲得好的</h2>
+    <p class="lead">这本书的语言很口语，网上流传的「香帅金句」大量是课程口播的转写，很难逐字核对。所以下面分两档：<strong>能核到章题或讲题的</strong>单列，<strong>流传广但出处不明的</strong>另列并说明。</p>
+
+    <div class="table-scroll">
+      <table class="extension">
+        <thead><tr><th>句子</th><th>出处</th><th>为什么值得记</th></tr></thead>
+        <tbody>
+          <tr><td>金融其实是人生决策</td><td>第 18 章章题</td><td>把整本书从「行业知识」拉回「个人选择」，是全书的价值主张</td></tr>
+          <tr><td>一门古老的学问，一个年轻的学科</td><td>前言标题</td><td>点出金融的双重身份：借贷几千年，学科不到百年</td></tr>
+          <tr><td>在投资的世界里，活得久才是王道</td><td>第 025 讲讲题</td><td>复利的前提是不中断，这句话是全书风险观的核心</td></tr>
+          <tr><td>私募股权基金：现代企业的苗圃</td><td>第 023 讲讲题</td><td>一个比喻说清了 PE 的功能：不是摘果子，是育苗</td></tr>
+          <tr><td>微粒社会：高清的个人主义时代</td><td>第 091 讲讲题</td><td>对数据化社会最凝练的描述，比「大数据」精准得多</td></tr>
+          <tr><td>信用社会：可以量化的未来</td><td>第 092 讲讲题</td><td>信用的可计算化，既是效率也是新的不平等来源</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="table-scroll">
+      <table class="extension">
+        <thead><tr><th>流传较广的说法</th><th>可核程度</th><th>说明</th></tr></thead>
+        <tbody>
+          <tr><td>金融的本质是时间、资金和风险</td><td>高</td><td>第 1 章的核心定义，多个官方简介与书评一致引用，可视为原意</td></tr>
+          <tr><td>银行是躺着赚钱的</td><td>中</td><td>第 010 讲讲题，属于「讲题即观点」，正文有更细的条件限定</td></tr>
+          <tr><td>欠债不一定要还钱</td><td>中</td><td>第 033 讲讲题，指的是破产制度的必要性，不要脱离语境引用</td></tr>
+          <tr><td>不要把鸡蛋放在一个篮子里</td><td>低</td><td>这是马科维茨理论的通俗版，书里引用并加了限定，不是作者原创</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="section" id="limits">
+    <h2><span class="no">19</span>该打折扣的地方</h2>
+    <p class="lead">这本书很好用，但它有明确的边界。下面八条里，前三条是结构性的，中间三条是时效性的，最后两条是方法论的。</p>
+
+    <div class="limit-list">
+      <div class="limit-item">
+        <div class="limit-n">01</div>
+        <div class="limit-c"><b>它是「讲义」，不是「教材」</b>
+        <span>十八个模块、近百讲，覆盖了金融学的全部分支，但每一支只能讲到「知道它是什么、为什么重要」。想真正掌握资产定价或公司金融，必须回到教材（博迪、罗斯、达摩达兰）。这本书的价值是给地图，不是给深度。</span></div>
+      </div>
+      <div class="limit-item">
+        <div class="limit-n">02</div>
+        <div class="limit-c"><b>中国案例是优势，也是局限</b>
+        <span>A 股、影子银行、壳价值、高送转、4 万亿，这些内容在英文教材里找不到，是本书最不可替代的部分；但正因为它贴着中国讲，很多结论的可迁移性有限。拿它去理解美国市场，会遇到大量「制度不同、结论不成立」的地方。</span></div>
+      </div>
+      <div class="limit-item">
+        <div class="limit-n">03</div>
+        <div class="limit-c"><b>理论部分做了大量简化</b>
+        <span>组合理论、CAPM、期权定价、MM 定理，书里都只给了结论和直觉，没有推导。这对入门是对的，但会让人产生「我已经懂了」的错觉。真正的分界线是：能不能自己算一遍夏普比率、能不能说清期权价格对波动率的敏感度。</span></div>
+      </div>
+      <div class="limit-item">
+        <div class="limit-n">04</div>
+        <div class="limit-c"><b>2020 年之后的监管与市场已改写若干判断</b>
+        <span>书稿完成于 2020 年上半年。蚂蚁上市暂缓（2020-11）、平台金融监管框架重写、加密资产交易清理（2021）、资管新规过渡期结束（2021 底）、个人养老金制度（2022）、全面注册制（2023），都在书后发生。第 16 章尤其要按「当时的技术可能性」读，而不是「现在的行业格局」。</span></div>
+      </div>
+      <div class="limit-item">
+        <div class="limit-n">05</div>
+        <div class="limit-c"><b>利率环境已经换了</b>
+        <span>书里多处讨论「利率双轨制」「余额宝套利」「高利率时代的债务」，背景是 2013—2019 年的中国利率环境。2020 年之后全球与中国的利率中枢都下移，同样的工具在低利率环境里的效果完全不同（比如「提前还房贷」在 2023 年成了理性选择，而书里的默认建议相反）。</span></div>
+      </div>
+      <div class="limit-item">
+        <div class="limit-n">06</div>
+        <div class="limit-c"><b>科技金融部分偏乐观</b>
+        <span>第 17 章对数据风控与平台生态的评价，整体站在「技术提升效率」这一侧，对垄断、隐私、算法歧视、顺周期性的讨论相对轻。这不一定是作者的立场问题，是成书时点的信息条件——但读者要自己补上这一半。</span></div>
+      </div>
+      <div class="limit-item">
+        <div class="limit-n">07</div>
+        <div class="limit-c"><b>「六思维」有过度统摄的倾向</b>
+        <span>把金融压缩成六个思维，好记、好用，但代价是模糊了不同理论之间的冲突。比如「有效市场」和「行为金融」在书里是并列的两章，实际上它们对「价格能不能被预测」的答案是矛盾的。六思维框架消化不了这种矛盾，只能并列。</span></div>
+      </div>
+      <div class="limit-item">
+        <div class="limit-n">08</div>
+        <div class="limit-c"><b>没有可操作的组合方案</b>
+        <span>书里讲了怎么挑基金、怎么看估值，但没有给出一套「按年龄、收入、风险承受力配置资产」的具体方案。第 1 章的延伸阅读提到「个人资产配置的生命周期」，但那只是几页的概述。想要执行方案，得另外找书或找投顾。</span></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" id="extend">
+    <h2><span class="no">20</span>延伸对照：接下来读什么</h2>
+    <p class="lead">这本书是入口，不是终点。下面七本按「补深度、补视角、补实操」三类排，每本都标了「什么时候该读」。</p>
+
+    <div class="table-scroll">
+      <table class="extension">
+        <thead><tr><th>书</th><th>它补什么</th><th>什么时候读</th></tr></thead>
+        <tbody>
+          <tr><td>博迪《投资学》</td><td>资产定价、组合理论、有效市场的完整推导</td><td>想真正算一遍夏普比率、β、有效前沿</td></tr>
+          <tr><td>罗斯《公司理财》</td><td>资本结构、估值、并购的教科书版本</td><td>做企业融资、投行、PE 相关工作</td></tr>
+          <tr><td>达摩达兰《估值》</td><td>DCF 的每一个假设怎么定</td><td>需要给一家真实公司估值时</td></tr>
+          <tr><td>麦斯基尔《金融的逻辑》</td><td>从「金融的功能」而非「机构」讲金融</td><td>想理解金融为什么长成这样</td></tr>
+          <tr><td>席勒《非理性繁荣》</td><td>泡沫的心理与制度机制，行为金融的宏观版</td><td>读第 10、12 章之后</td></tr>
+          <tr><td>塔勒布《黑天鹅》《反脆弱》</td><td>极端风险与「负偏度」的完整论述</td><td>读第 041 讲「峰度」之后</td></tr>
+          <tr><td>香帅《钱从哪里来》系列</td><td>同一作者，把宏观与个人财富选择接起来</td><td>读完第 18 章，想知道「我该怎么配」</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="callout">
+      <div class="callout-t">如果只加一本</div>
+      加博迪《投资学》。这本讲义给你「金融世界的全景图」，博迪给你「这张图上每一处坐标是怎么算出来的」。前者让你听得懂财经新闻，后者让你能自己算。两本的关系，类似「看懂地图」与「会用地磁罗盘」。
+    </div>
+
+    <div class="signal">
+      <li>这份图谱按原书 18 章的顺序重排为 20 节，其中第 13—15 章合并为「公司的金融决策」一节，第 16—18 章拆为「创新监管危机」「科技金融」「把思维搬回人生」三节。</li>
+      <li>所有讲次标题照录原书目录；凡书中未出现的表格（六模块归纳、银行四层、四种偏误对照、六思维场景表）均标注为「归纳，非原书」。</li>
+      <li>涉及具体数字与事件的部分（1694 年英格兰银行、1952 年马科维茨、2016 年 1 月熔断、2020 年 11 月蚂蚁暂缓），已按公开史料核对；涉及「书中怎么说」的判断，以目录与原书章节标题为准。</li>
+    </div>
+  </section>
+
+  <footer class="footer">
+    <div class="footer-note">
+      本页依据香帅《香帅金融学讲义》（中信出版集团，2020 年 9—10 月，ISBN 978-7-5217-2037-2，590—608 页）整理，章节名与讲次标题照录原书目录。<br>
+      内容来源为该书的官方目录、出版社内容简介与公开书评，未使用全文；凡未标引号者为归纳与转述，标「非原书」的表格为按章节逻辑自行整理，不冒充原文。<br>
+      本页为单文件 HTML，无外部依赖，可离线阅读。内容为知识梳理，不构成任何投资建议。
+    </div>
+  </footer>
+</div>
+
+<button class="back-to-top" id="toTop" aria-label="返回顶部">↑</button>
+
+<div class="modal-overlay" id="modal">
+  <div class="modal-card">
+    <button class="close-btn" id="closeBtn" aria-label="关闭">×</button>
+    <div class="modal-title" id="modalTitle"></div>
+    <div class="modal-body" id="modalBody"></div>
+  </div>
+</div>
+
+<script>
+var glossary = {
+  'jiaozi':{t:'交子',d:'北宋四川出现的纸币凭证，最初由商人联合发行，后由官府接手设「交子务」。它是世界上较早的官方纸币，也是「信用从民间上收到国家」的转折点。'},
+  'rrr':{t:'存款准备金率',d:'银行吸收存款后必须按比例上缴央行的部分。它决定了货币乘数的上限（约等于 1 除以准备金率），也是央行调节货币供给最直接的工具之一。'},
+  'shadow':{t:'影子银行',d:'不在传统存贷表内、却实际承担信用中介功能的业务，如银行理财、信托贷款、委托贷款、同业投资。中国式影子银行多为「银行的影子」，监管一收紧就迅速收缩。'},
+  'abs':{t:'资产证券化',d:'把缺乏流动性但有稳定现金流的资产（房贷、消费贷、应收账款）打包成池，按现金流分层切分后卖给投资者。它让放贷机构能腾出额度、把风险转移出去。'},
+  'alpha':{t:'阿尔法（α）',d:'投资组合收益中超出市场基准的部分，通常归因于选股、择时或信息优势。阿尔法是零和的，且规模扩大后往往衰减。'},
+  'beta':{t:'贝塔（β）',d:'组合对市场整体波动的敏感度。β 为 1 表示与市场同步，大于 1 表示波动放大。承担贝塔获得的报酬，是系统性风险的溢价。'},
+  'pe':{t:'私募股权（PE）',d:'以非公开方式募集、投资于未上市企业的股权基金。通过企业成长与上市／并购退出获利，期限通常七到十年，流动性很差。'},
+  'spiral':{t:'债务螺旋',d:'收入追不上刚性支出时，只能不断借新还旧，利息负担推高下一期支出，形成自我强化的循环。王朝后期的财政危机是典型形态。'},
+  'discount':{t:'贴现',d:'把未来某一时点的现金流按一定利率折算成今天的价值。利率越高、期限越长，折现后的价值越低。它是所有跨期决策的比较基准。'},
+  'compound':{t:'复利',d:'利息计入本金、下一期一并计息。数学形态是指数增长，时间越长越陡。前提是不中断——任何一次归零都会让曲线重来。'},
+  'leverage':{t:'杠杆',d:'用借入资金放大自有资金的收益。它等比例放大亏损，并附带强制平仓或到期还款的约束，因此真正的风险是「被迫在低点卖出」。'},
+  'credit':{t:'信用',d:'按期履约的能力与意愿，在金融里可以直接定价：信用越好，融资成本越低。信用的特点是积累极慢、归零极快。',
+  'limited':{t:'有限责任',d:'股东以其出资额为限对公司债务承担责任。它把「投入的钱」与「个人其他财产」隔开，是股份公司能向陌生人集资的制度前提；代价是股东有过度冒险的动机。'},
+  'agency':{t:'委托代理问题',d:'委托人（股东）与代理人（管理层）目标不一致、且信息不对称时产生的成本。治理机制（董事会、激励、接管、披露）都是为了压低这项成本，但都无法彻底消除。'},
+  'futures':{t:'期货',d:'约定在未来某一时间按既定价格交割某资产的标准化合约。起源于农产品贸易的锁定价格需求，功能是把价格风险从一方转移给另一方。'},
+  'arbitrage':{t:'套利',d:'利用同一资产在不同市场或不同形态间的价差，同时买入和卖出以获取无风险利润。套利行为本身会把价差抹平，因此它是「一价定律」的执行机制。'},
+  'sharpe':{t:'夏普比率',d:'（组合收益率 − 无风险利率）除以收益率标准差，衡量每承担一单位波动获得的超额收益。用于横向比较策略，但对「向上波动」与「向下波动」一视同仁。'},
+  'emh':{t:'有效市场假说',d:'认为资产价格已充分反映可得信息的理论，分弱式、半强式、强式三档。它的准确含义不是「价格永远正确」，而是「无法稳定地靠已知信息赚取超额收益」。'},
+  'noise':{t:'噪音交易者',d:'不依据基本面、而依据情绪、传闻、趋势交易的参与者。他们让价格偏离价值，且这种偏离可能持续很久，使理性套利者难以纠正。'},
+  'prospect':{t:'前景理论',d:'卡尼曼与特沃斯基提出的决策理论，用参考点、损失厌恶、概率权重解释人为何系统性偏离期望效用。它是行为金融的心理学基础。'},
+  'moat':{t:'护城河',d:'企业抵御竞争、长期维持高资本回报的结构性优势，如品牌、网络效应、转换成本、成本优势、牌照。巴菲特的用法强调「能持续多久」而非「有多大」。'},
+  'reflexivity':{t:'反身性',d:'索罗斯的核心概念：认知与现实互相塑造。价格上涨改变基本面（融资更容易、并购更容易），使原来的判断「被证明正确」，循环强化直至断裂。'},
+  'mm':{t:'MM 定理',d:'莫迪利亚尼与米勒提出：在无税、无破产成本、信息完全的假设下，企业价值与资本结构无关。现实中的修正来自税盾（负债省税）与财务困境成本（负债过高导致经营受损）。'},
+  'shell':{t:'壳价值',d:'上市资格稀缺时，一家没有实际业务的公司因「可注入资产」而具有的溢价。注册制推进后壳价值系统性下降，可作为衡量上市制度改革的指标。'},
+  'vie':{t:'VIE（协议控制）',d:'境外上市主体通过一系列合同而非股权，控制境内经营实体并转移利润的结构。用于规避外资持股限制，其风险在于合同的可执行性依赖监管态度。'},
+  'basel':{t:'巴塞尔协议',d:'巴塞尔委员会制定的银行资本监管框架：1988 年巴 I 统一资本充足率，2004 年巴 II 引入内部评级，2010 年巴 III 提高核心资本并加杠杆率与流动性指标。'},
+  'blockchain':{t:'区块链',d:'分布式账本加共识机制：多方共同记账、互相校验，不需要中心机构确认交易真实性。它降低的是「信任成本」，最适合多方参与且互不信任的场景。'},
+  'smart':{t:'智能合约',d:'把合同条款写成代码，条件满足时自动执行的程序。它解决「约定了不执行」的问题，但无法处理现实中的模糊与争议，且依赖链外数据的可靠输入。'}
+}
+};
+</script>
+</body>
+</html>
