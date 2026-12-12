@@ -1,0 +1,707 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<title>书阁 · 后台</title>
+<style>
+/* ===================================================================
+   书阁后台（阶段 1）
+   ------------------------------------------------------------------
+   设计约束（安全）：没有 token 时不请求、不预置任何书目数据。
+   页面本身是公开的（GitHub Pages 没有访问控制），所以数据只在
+   通过 GitHub API 鉴权后才从仓库拉取，HTML 里不写死任何笔记内容。
+
+   写操作模型：GitHub 仓库 = 唯一数据源
+   - 改字段  → PUT /contents/notes.json（带 sha，天然乐观锁）
+   - 删书目  → Trees API 一次原子提交（删 json 条目 + 删正文文件）
+   =================================================================== */
+:root {
+  --bg: #FFFBF5;
+  --card: #FFFFFF;
+  --ink: #1A1A2E;
+  --ink2: #5C6370;
+  --ink3: #9CA3AF;
+  --line: #EDE6DA;
+  --accent: #1F5F4B;
+  --accent-soft: #E6F2EC;
+  --danger: #B4342C;
+  --danger-soft: #FBEBE9;
+  --warn: #8A5A00;
+  --warn-soft: #FDF3E0;
+  --radius: 12px;
+  --shadow: 0 1px 2px rgba(26,26,46,.05), 0 8px 24px rgba(26,26,46,.06);
+}
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body {
+  background: var(--bg); color: var(--ink);
+  font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", system-ui, sans-serif;
+  font-size: 14px; line-height: 1.6;
+  -webkit-text-size-adjust: 100%;
+  padding: 0 0 60px;
+}
+.wrap { max-width: 1080px; margin: 0 auto; padding: 0 20px; }
+
+/* ---- 顶栏 ---- */
+header {
+  position: sticky; top: 0; z-index: 20;
+  background: rgba(255,251,245,.92);
+  -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px);
+  border-bottom: 1px solid var(--line);
+}
+.hd { display: flex; align-items: center; gap: 12px; height: 60px; }
+.hd h1 { font-size: 16px; font-weight: 600; letter-spacing: .2px; }
+.hd .tag { font-size: 11px; color: var(--ink3); border: 1px solid var(--line); border-radius: 999px; padding: 1px 8px; }
+.hd .spacer { flex: 1; }
+.hd .sync { font-size: 12px; color: var(--ink2); display: flex; align-items: center; gap: 6px; }
+.dot { width: 6px; height: 6px; border-radius: 50%; background: var(--ink3); }
+.dot.ok { background: #2E8B57; }
+.dot.busy { background: #D09A22; }
+.dot.err { background: var(--danger); }
+
+/* ---- 通用控件 ---- */
+button {
+  font: inherit; cursor: pointer; border: 1px solid var(--line);
+  background: var(--card); color: var(--ink);
+  border-radius: 8px; padding: 6px 12px;
+  transition: background .16s ease, border-color .16s ease, opacity .16s ease;
+  touch-action: manipulation;
+}
+button:hover:not(:disabled) { background: #FAF6EF; border-color: #DFD5C6; }
+button:disabled { opacity: .45; cursor: not-allowed; }
+button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+button.primary:hover:not(:disabled) { background: #1A5140; border-color: #1A5140; }
+button.danger { color: var(--danger); border-color: #E7C4C0; }
+button.danger:hover:not(:disabled) { background: var(--danger-soft); }
+button.ghost { background: transparent; }
+button.sm { padding: 3px 9px; font-size: 12.5px; border-radius: 7px; }
+
+input, select {
+  font: inherit; color: var(--ink); background: var(--card);
+  border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px;
+  outline: none; transition: border-color .16s ease, box-shadow .16s ease;
+  max-width: 100%;
+}
+input:focus, select:focus { border-color: #C9BCA6; box-shadow: 0 0 0 3px rgba(31,95,75,.08); }
+input::placeholder { color: var(--ink3); }
+
+.card { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); }
+
+/* ---- 授权面板 ---- */
+#authPanel { margin-top: 28px; padding: 24px; }
+#authPanel h2 { font-size: 15px; font-weight: 600; margin-bottom: 4px; }
+#authPanel .lead { color: var(--ink2); font-size: 13px; margin-bottom: 18px; }
+.steps { background: #FBF7F0; border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; margin-bottom: 18px; }
+.steps ol { margin: 0; padding-left: 20px; color: var(--ink2); font-size: 13px; }
+.steps ol li { margin: 5px 0; }
+.steps code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px;
+  background: #fff; border: 1px solid var(--line); border-radius: 5px; padding: 1px 5px;
+}
+.authrow { display: flex; gap: 10px; flex-wrap: wrap; }
+.authrow input { flex: 1; min-width: 260px; font-family: ui-monospace, Menlo, monospace; font-size: 13px; }
+.hint { font-size: 12px; color: var(--ink3); margin-top: 10px; }
+.hint.warn { color: var(--warn); background: var(--warn-soft); border: 1px solid #F0DFC0; border-radius: 8px; padding: 8px 10px; margin-top: 14px; }
+
+/* ---- 工具栏 ---- */
+#listPanel { margin-top: 24px; }
+.toolbar { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; padding: 14px 16px; border-bottom: 1px solid var(--line); }
+.toolbar .grow { flex: 1; }
+.toolbar input[type="search"] { width: 220px; }
+.bulkbar { display: none; gap: 8px; align-items: center; padding: 10px 16px; background: var(--accent-soft); border-bottom: 1px solid #D6E7DF; font-size: 13px; color: #17493A; }
+.bulkbar.show { display: flex; flex-wrap: wrap; }
+
+/* ---- 表格 ---- */
+.tablewrap { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+thead th {
+  text-align: left; font-weight: 500; color: var(--ink2); font-size: 12px;
+  padding: 10px 10px; border-bottom: 1px solid var(--line); white-space: nowrap;
+  background: #FDFAF4; position: sticky; top: 0; z-index: 2;
+}
+tbody td { padding: 9px 10px; border-bottom: 1px solid #F3EDE3; vertical-align: middle; }
+tbody tr:hover { background: #FDFAF6; }
+td.num { color: var(--ink3); font-variant-numeric: tabular-nums; width: 44px; }
+/* 日期列 2026-05-07 在窄列里会被拆成两行，钉死 nowrap 并给足宽度 */
+td.date-cell, thead th.date-cell { white-space: nowrap; width: 104px; }
+td.title { max-width: 320px; }
+td.title .t { font-weight: 500; display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+td.title .f { font-size: 11.5px; color: var(--ink3); font-family: ui-monospace, Menlo, monospace; }
+.pill { display: inline-block; font-size: 11.5px; padding: 1px 7px; border-radius: 999px; background: #F3EEE3; color: var(--ink2); white-space: nowrap; }
+.pill.rate { background: #FBF1DC; color: #8A5A00; }
+.pill.norate { background: #F3F3F1; color: var(--ink3); }
+td.ops { text-align: right; white-space: nowrap; }
+td.ops button { margin-left: 6px; }
+
+/* ---- 行内编辑 ---- */
+tr.editor > td { background: #FCFAF5; border-bottom: 1px solid var(--line); padding: 14px 10px 16px; }
+.editor-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px 14px; margin-bottom: 12px; }
+.field { display: flex; flex-direction: column; gap: 4px; }
+.field label { font-size: 11.5px; color: var(--ink3); }
+.field input, .field select { width: 100%; }
+.editor-actions { display: flex; gap: 8px; align-items: center; }
+.editor-actions .note { font-size: 12px; color: var(--ink3); }
+
+/* ---- 空态 / 加载 ---- */
+.empty { text-align: center; color: var(--ink3); padding: 48px 20px; font-size: 13px; }
+.spinner { width: 16px; height: 16px; border: 2px solid #DCD3C4; border-top-color: var(--accent); border-radius: 50%; animation: spin .8s linear infinite; display: inline-block; vertical-align: -3px; }
+@keyframes spin { to { transform: rotate(360deg); } }
+
+/* ---- toast ---- */
+#toast {
+  position: fixed; left: 50%; bottom: 28px; transform: translateX(-50%) translateY(12px);
+  background: #1A1A2E; color: #fff; font-size: 13px;
+  padding: 9px 16px; border-radius: 999px; box-shadow: 0 8px 24px rgba(26,26,46,.25);
+  opacity: 0; pointer-events: none; transition: opacity .2s ease, transform .2s ease; z-index: 99;
+  max-width: 86vw;
+}
+#toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+#toast.err { background: #7A241E; }
+
+@media (max-width: 640px) {
+  .wrap { padding: 0 14px; }
+  .toolbar input[type="search"] { width: 100%; }
+  td.title { max-width: 180px; }
+  .hd .tag { display: none; }
+  thead th:nth-child(4), tbody td:nth-child(4) { }
+}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="wrap hd">
+    <h1>书阁 · 后台</h1>
+    <span class="tag">阶段 1</span>
+    <span class="spacer"></span>
+    <span class="sync"><span class="dot" id="syncDot"></span><span id="syncText">未连接</span></span>
+  </div>
+</header>
+
+<div class="wrap">
+
+  <!-- 未授权：只有这一块，页面上没有任何书目数据 -->
+  <section id="authPanel" class="card">
+    <h2>连接你的仓库</h2>
+    <p class="lead">后台直接读写 GitHub 仓库里的 <code>notes.json</code>，保存即发布。需要一个只授权这一个仓库的令牌。</p>
+
+    <div class="steps">
+      <ol>
+        <li>打开 <code>github.com/settings/personal-access-tokens/new</code>（Fine-grained token）</li>
+        <li>Token name 随填；<b>Expiration</b> 建议 90 天或自定义</li>
+        <li><b>Repository access</b> → Only select repositories → 勾 <code>html-notes-preview</code></li>
+        <li><b>Permissions</b> → Repository permissions → <b>Contents: Read and write</b>（其余全部留 No access）</li>
+        <li>Generate token，复制 <code>github_pat_...</code> 那一串，粘贴到下面</li>
+      </ol>
+    </div>
+
+    <div class="authrow">
+      <input id="tokenInput" type="password" autocomplete="off" spellcheck="false" placeholder="github_pat_xxxxxxxxxxxxxxxx">
+      <button class="primary" id="connectBtn">连接</button>
+    </div>
+
+    <p class="hint warn">令牌会以明文存在这台浏览器的 localStorage 里。只在个人设备上使用；不要用 classic token，不要给 <code>repo</code> 全权限。随时可以在 GitHub 设置页撤销。</p>
+  </section>
+
+  <!-- 已授权 -->
+  <section id="listPanel" hidden>
+    <div class="card">
+      <div class="toolbar">
+        <input type="search" id="q" placeholder="搜书名 / 作者 / 分类">
+        <select id="catFilter"><option value="">全部分类</option></select>
+        <span class="grow"></span>
+        <span id="countInfo" class="pill"></span>
+        <button class="sm" id="reloadBtn">刷新</button>
+        <button class="sm ghost" id="logoutBtn">断开</button>
+      </div>
+
+      <div class="bulkbar" id="bulkbar">
+        <span id="bulkCount"></span>
+        <select id="bulkCat">
+          <option value="">移到分类…</option>
+        </select>
+        <button class="sm" id="bulkCatBtn">应用</button>
+        <span style="flex:1"></span>
+        <button class="sm danger" id="bulkDelBtn">批量删除</button>
+        <button class="sm ghost" id="bulkClear">取消选择</button>
+      </div>
+
+      <div class="tablewrap">
+        <table>
+          <thead>
+            <tr>
+              <th style="width:34px"><input type="checkbox" id="checkAll"></th>
+              <th style="width:44px">ID</th>
+              <th>书名 / 文件</th>
+              <th style="width:110px">作者</th>
+              <th style="width:110px">分类</th>
+              <th style="width:104px" class="date-cell">日期</th>
+              <th style="width:70px">豆瓣</th>
+              <th style="width:96px"></th>
+            </tr>
+          </thead>
+          <tbody id="tbody"></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+</div>
+
+<div id="toast"></div>
+
+<script>
+(function () {
+  'use strict';
+
+  /* ---------------- 配置 ---------------- */
+  const OWNER = 'jhonx12138-create';
+  const REPO = 'html-notes-preview';
+  const BRANCH = 'main';
+  const TOKEN_KEY = 'shuge-admin-token';
+
+  let token = '';
+  let notes = [];          // notes.json 的内容
+  let notesSha = '';       // 当前 notes.json 的 blob sha（PUT 时要带）
+  let editingId = null;    // 正在行内编辑哪一条
+  let selected = new Set();
+  let busy = false;
+
+  const $ = (id) => document.getElementById(id);
+
+  /* ---------------- 基础工具 ---------------- */
+  function toast(msg, isErr) {
+    const t = $('toast');
+    t.textContent = msg;
+    t.className = 'show' + (isErr ? ' err' : '');
+    clearTimeout(toast._t);
+    toast._t = setTimeout(() => { t.className = ''; }, isErr ? 5200 : 2400);
+  }
+
+  function setSync(state, text) {
+    $('syncDot').className = 'dot ' + (state || '');
+    $('syncText').textContent = text;
+  }
+
+  function b64ToText(b64) {
+    const bin = atob(String(b64).replace(/\s/g, ''));
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    return new TextDecoder('utf-8').decode(bytes);
+  }
+
+  function textToB64(s) {
+    const bytes = new TextEncoder().encode(s);
+    let bin = '';
+    const CH = 0x8000;
+    for (let i = 0; i < bytes.length; i += CH) {
+      bin += String.fromCharCode.apply(null, bytes.subarray(i, i + CH));
+    }
+    return btoa(bin);
+  }
+
+  function esc(s) {
+    return String(s == null ? '' : s)
+      .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+  }
+
+  /* ---------------- GitHub API ---------------- */
+  async function gh(path, opts) {
+    opts = opts || {};
+    const headers = {
+      'Accept': 'application/vnd.github+json',
+      'X-GitHub-Api-Version': '2022-11-28'
+    };
+    if (token) headers['Authorization'] = 'Bearer ' + token;
+    if (opts.body) headers['Content-Type'] = 'application/json';
+    const res = await fetch('https://api.github.com' + path, {
+      method: opts.method || 'GET',
+      headers: headers,
+      body: opts.body
+    });
+    if (!res.ok) {
+      let detail = '';
+      try {
+        const j = await res.json();
+        detail = j && j.message ? j.message : '';
+      } catch (_) { /* 忽略解析失败 */ }
+      const err = new Error(res.status + (detail ? '：' + detail : ''));
+      err.status = res.status;
+      throw err;
+    }
+    if (res.status === 204) return null;
+    return res.json();
+  }
+
+  /* 原子提交：用 Git Data API 一次提交多个文件变更（含删除）。
+     比逐个调 Contents API 稳 —— 删除正文 + 改 notes.json 不会出现「删了一半」。 */
+  async function commitFiles(message, files, deletions) {
+    const ref = await gh('/repos/' + OWNER + '/' + REPO + '/git/ref/heads/' + BRANCH);
+    const headSha = ref.object.sha;
+    const headCommit = await gh('/repos/' + OWNER + '/' + REPO + '/git/commits/' + headSha);
+
+    const entries = [];
+    for (const f of (files || [])) {
+      const blob = await gh('/repos/' + OWNER + '/' + REPO + '/git/blobs', {
+        method: 'POST',
+        body: JSON.stringify({ content: f.text, encoding: 'utf-8' })
+      });
+      entries.push({ path: f.path, mode: '100644', type: 'blob', sha: blob.sha });
+    }
+    // sha: null 表示删除该路径
+    for (const p of (deletions || [])) {
+      entries.push({ path: p, mode: '100644', type: 'blob', sha: null });
+    }
+
+    const tree = await gh('/repos/' + OWNER + '/' + REPO + '/git/trees', {
+      method: 'POST',
+      body: JSON.stringify({ base_tree: headCommit.tree.sha, tree: entries })
+    });
+    const commit = await gh('/repos/' + OWNER + '/' + REPO + '/git/commits', {
+      method: 'POST',
+      body: JSON.stringify({ message: message, tree: tree.sha, parents: [headSha] })
+    });
+    await gh('/repos/' + OWNER + '/' + REPO + '/git/refs/heads/' + BRANCH, {
+      method: 'PATCH',
+      body: JSON.stringify({ sha: commit.sha })
+    });
+    return commit;
+  }
+
+  /* 只改 notes.json：Contents API 一步到位，带 sha 做乐观锁 */
+  async function putNotes(message) {
+    const body = {
+      message: message,
+      content: textToB64(JSON.stringify(notes, null, 2) + '\n'),
+      sha: notesSha,
+      branch: BRANCH
+    };
+    const res = await gh('/repos/' + OWNER + '/' + REPO + '/contents/notes.json', {
+      method: 'PUT',
+      body: JSON.stringify(body)
+    });
+    notesSha = res.content.sha;
+    return res.commit;
+  }
+
+  /* ---------------- 加载 ---------------- */
+  async function loadAll() {
+    setSync('busy', '读取中…');
+    try {
+      const meta = await gh('/repos/' + OWNER + '/' + REPO);
+      if (!meta.permissions || !meta.permissions.push) {
+        throw new Error('这个令牌没有写入权限，请确认 Contents: Read and write');
+      }
+      const file = await gh('/repos/' + OWNER + '/' + REPO + '/contents/notes.json?ref=' + BRANCH);
+      notesSha = file.sha;
+      notes = JSON.parse(b64ToText(file.content));
+      if (!Array.isArray(notes)) throw new Error('notes.json 格式异常，预期是数组');
+      notes.sort((a, b) => Number(a.id) - Number(b.id));
+
+      $('authPanel').hidden = true;
+      $('listPanel').hidden = false;
+      fillCategoryOptions();
+      render();
+      setSync('ok', '已连接 · ' + notes.length + ' 本');
+    } catch (err) {
+      setSync('err', '连接失败');
+      const msg = String(err.message || err);
+      if (err.status === 401) {
+        toast('令牌无效或已过期，请重新生成', true);
+        disconnect(true);
+      } else if (err.status === 403) {
+        toast('令牌权限不足：需要该仓库的 Contents: Read and write', true);
+      } else {
+        toast('读取失败：' + msg, true);
+      }
+    }
+  }
+
+  function fillCategoryOptions() {
+    const cats = Array.from(new Set(notes.map(n => n.category).filter(Boolean))).sort();
+    const f = $('catFilter');
+    const b = $('bulkCat');
+    const keepF = f.value, keepB = b.value;
+    f.innerHTML = '<option value="">全部分类</option>' +
+      cats.map(c => '<option value="' + esc(c) + '">' + esc(c) + '</option>').join('');
+    b.innerHTML = '<option value="">移到分类…</option>' +
+      cats.map(c => '<option value="' + esc(c) + '">' + esc(c) + '</option>').join('');
+    f.value = keepF; b.value = keepB;
+  }
+
+  /* ---------------- 渲染 ---------------- */
+  function filtered() {
+    const q = $('q').value.trim().toLowerCase();
+    const cat = $('catFilter').value;
+    return notes.filter(n => {
+      if (cat && n.category !== cat) return false;
+      if (!q) return true;
+      return String(n.title || '').toLowerCase().includes(q)
+        || String(n.author || '').toLowerCase().includes(q)
+        || String(n.category || '').toLowerCase().includes(q);
+    });
+  }
+
+  function render() {
+    const rows = filtered();
+    $('countInfo').textContent = rows.length === notes.length
+      ? '共 ' + notes.length + ' 本'
+      : '筛选 ' + rows.length + ' / ' + notes.length;
+
+    if (!rows.length) {
+      $('tbody').innerHTML = '<tr><td colspan="8" class="empty">没有匹配的书目</td></tr>';
+      updateBulkBar();
+      return;
+    }
+
+    let html = '';
+    for (const n of rows) {
+      const checked = selected.has(n.id) ? ' checked' : '';
+      const rate = n.rating
+        ? '<span class="pill rate">★' + esc(n.rating) + '</span>'
+        : '<span class="pill norate">—</span>';
+      html += '<tr data-id="' + esc(n.id) + '">'
+        + '<td><input type="checkbox" class="rowcheck" data-id="' + esc(n.id) + '"' + checked + '></td>'
+        + '<td class="num">' + esc(n.id) + '</td>'
+        + '<td class="title"><span class="t">' + esc(n.title) + '</span>'
+        + '<span class="f">' + esc(n.file || '（无正文）') + '</span></td>'
+        + '<td>' + esc(n.author || '') + '</td>'
+        + '<td><span class="pill">' + esc(n.category || '未分类') + '</span></td>'
+        + '<td class="date-cell">' + esc(n.date || '') + '</td>'
+        + '<td>' + rate + '</td>'
+        + '<td class="ops"><button class="sm" data-act="edit" data-id="' + esc(n.id) + '">编辑</button>'
+        + '<button class="sm danger" data-act="del" data-id="' + esc(n.id) + '">删</button></td>'
+        + '</tr>';
+
+      if (editingId === n.id) html += editorRow(n);
+    }
+    $('tbody').innerHTML = html;
+    updateBulkBar();
+  }
+
+  function editorRow(n) {
+    const cats = Array.from(new Set(notes.map(x => x.category).filter(Boolean))).sort();
+    return '<tr class="editor"><td colspan="8">'
+      + '<div class="editor-grid">'
+      + field('书名', 'e-title', n.title || '')
+      + field('作者', 'e-author', n.author || '')
+      + '<div class="field"><label>分类</label><input id="e-category" list="catList" value="' + esc(n.category || '') + '">'
+      + '<datalist id="catList">' + cats.map(c => '<option value="' + esc(c) + '">').join('') + '</datalist></div>'
+      + field('日期', 'e-date', n.date || '', 'date')
+      + field('豆瓣评分', 'e-rating', n.rating || '', 'text', '如 8.6，留空则不显示')
+      + '</div>'
+      + '<div class="editor-actions">'
+      + '<button class="primary sm" data-act="save" data-id="' + esc(n.id) + '">保存并提交</button>'
+      + '<button class="sm ghost" data-act="cancel" data-id="' + esc(n.id) + '">取消</button>'
+      + '<span class="note">保存会直接提交到 GitHub，几秒后线上生效</span>'
+      + '</div></td></tr>';
+  }
+
+  function field(label, id, value, type, ph) {
+    return '<div class="field"><label>' + label + '</label>'
+      + '<input id="' + id + '" type="' + (type || 'text') + '" value="' + esc(value) + '"'
+      + (ph ? ' placeholder="' + esc(ph) + '"' : '') + '></div>';
+  }
+  function updateBulkBar() {
+    const bar = $('bulkbar');
+    if (selected.size) {
+      bar.classList.add('show');
+      $('bulkCount').textContent = '已选 ' + selected.size + ' 本';
+    } else {
+      bar.classList.remove('show');
+    }
+    const all = $('checkAll');
+    const rows = filtered();
+    all.checked = rows.length > 0 && rows.every(n => selected.has(n.id));
+    all.indeterminate = !all.checked && rows.some(n => selected.has(n.id));
+  }
+
+  /* ---------------- 操作 ---------------- */
+  function withBusy(fn) {
+    return async function () {
+      if (busy) return;
+      busy = true;
+      setSync('busy', '提交中…');
+      try {
+        await fn.apply(null, arguments);
+        setSync('ok', '已同步 · ' + notes.length + ' 本');
+      } catch (err) {
+        console.error(err);
+        setSync('err', '提交失败');
+        toast('提交失败：' + (err.message || err), true);
+      } finally {
+        busy = false;
+      }
+    };
+  }
+
+  const saveItem = withBusy(async function (id) {
+    const n = notes.find(x => x.id === id);
+    if (!n) return;
+    const patch = {
+      title: $('e-title').value.trim(),
+      author: $('e-author').value.trim(),
+      category: $('e-category').value.trim(),
+      date: $('e-date').value.trim(),
+      rating: $('e-rating').value.trim()
+    };
+    if (!patch.title) { toast('书名不能为空', true); return; }
+    if (patch.rating && !/^\d{1,2}(\.\d)?$/.test(patch.rating)) {
+      toast('评分格式不对，应为 8.6 这样的一位小数', true); return;
+    }
+    if (patch.rating && (Number(patch.rating) < 0 || Number(patch.rating) > 10)) {
+      toast('评分应在 0–10 之间', true); return;
+    }
+
+    const before = Object.assign({}, n);
+    Object.assign(n, patch);
+    if (!patch.rating) delete n.rating;
+    try {
+      await putNotes('admin: 更新《' + n.title + '》');
+      editingId = null;
+      render();
+      fillCategoryOptions();
+      toast('已提交');
+    } catch (err) {
+      Object.assign(n, before);
+      throw err;
+    }
+  });
+
+  const deleteItems = withBusy(async function (ids) {
+    const list = ids.map(id => notes.find(n => n.id === id)).filter(Boolean);
+    if (!list.length) return;
+    const rest = notes.filter(n => ids.indexOf(n.id) === -1);
+    const dels = list.map(n => n.file).filter(f => f && /^notes\//.test(f));
+    const label = list.length === 1 ? '《' + list[0].title + '》' : list.length + ' 本书目';
+    // 一个提交里同时改 notes.json + 删正文，原子完成
+    const res = await commitFiles(
+      'admin: 删除' + label,
+      [{ path: 'notes.json', text: JSON.stringify(rest, null, 2) + '\n' }],
+      dels
+    );
+    notes = rest;
+    selected.clear();
+    await reloadNotesOnly();
+    render();
+    fillCategoryOptions();
+    toast('已删除' + label + '（' + String(res.sha).slice(0, 7) + '）');
+  });
+
+  const bulkSetCategory = withBusy(async function () {
+    const cat = $('bulkCat').value;
+    if (!cat) { toast('先选一个分类', true); return; }
+    const targets = notes.filter(n => selected.has(n.id));
+    const backup = targets.map(n => ({ n: n, old: n.category }));
+    targets.forEach(n => { n.category = cat; });
+    try {
+      await putNotes('admin: 批量把 ' + targets.length + ' 本书移到「' + cat + '」');
+      render();
+      toast('已提交 ' + targets.length + ' 本');
+    } catch (err) {
+      backup.forEach(b => { b.n.category = b.old; });
+      throw err;
+    }
+  });
+
+  async function reloadNotesOnly() {
+    const file = await gh('/repos/' + OWNER + '/' + REPO + '/contents/notes.json?ref=' + BRANCH);
+    notesSha = file.sha;
+    notes = JSON.parse(b64ToText(file.content));
+    notes.sort((a, b) => Number(a.id) - Number(b.id));
+  }
+
+  /* ---------------- 事件绑定 ---------------- */
+  function disconnect(quiet) {
+    token = '';
+    try { localStorage.removeItem(TOKEN_KEY); } catch (_) { }
+    notes = []; notesSha = ''; editingId = null; selected.clear();
+    $('listPanel').hidden = true;
+    $('authPanel').hidden = false;
+    $('tokenInput').value = '';
+    setSync('', '未连接');
+    if (!quiet) toast('已断开');
+  }
+
+  $('connectBtn').addEventListener('click', async function () {
+    const v = $('tokenInput').value.trim();
+    if (!v) { toast('先粘贴令牌', true); return; }
+    if (!/^(github_pat_|ghp_)/.test(v)) {
+      toast('看起来不是 GitHub 令牌，应以 github_pat_ 或 ghp_ 开头', true); return;
+    }
+    token = v;
+    try { localStorage.setItem(TOKEN_KEY, v); } catch (_) { }
+    await loadAll();
+  });
+
+  $('tokenInput').addEventListener('keydown', function (e) {
+    if (e.key === 'Enter') $('connectBtn').click();
+  });
+
+  $('logoutBtn').addEventListener('click', function () { disconnect(false); });
+  $('reloadBtn').addEventListener('click', withBusy(async function () {
+    await reloadNotesOnly();
+    render(); fillCategoryOptions();
+    toast('已拉取最新');
+  }));
+
+  $('q').addEventListener('input', render);
+  $('catFilter').addEventListener('change', render);
+
+  $('checkAll').addEventListener('change', function () {
+    const rows = filtered();
+    if (this.checked) rows.forEach(n => selected.add(n.id));
+    else rows.forEach(n => selected.delete(n.id));
+    render();
+  });
+
+  $('bulkClear').addEventListener('click', function () { selected.clear(); render(); });
+  $('bulkCatBtn').addEventListener('click', bulkSetCategory);
+  $('bulkDelBtn').addEventListener('click', function () {
+    const ids = Array.from(selected);
+    if (!ids.length) return;
+    if (!confirm('确认删除 ' + ids.length + ' 本书目？会同时删除对应的正文文件，并在仓库留下一个提交（可回滚）。')) return;
+    deleteItems(ids);
+  });
+
+  // 表格事件委托：编辑 / 保存 / 取消 / 删除 / 勾选
+  $('tbody').addEventListener('click', function (e) {
+    const btn = e.target.closest('button[data-act]');
+    if (btn) {
+      const id = btn.getAttribute('data-id');
+      const act = btn.getAttribute('data-act');
+      if (act === 'edit') { editingId = (editingId === id ? null : id); render(); }
+      else if (act === 'cancel') { editingId = null; render(); }
+      else if (act === 'save') { saveItem(id); }
+      else if (act === 'del') {
+        const n = notes.find(x => x.id === id);
+        if (!n) return;
+        if (!confirm('确认删除《' + n.title + '》？\n会同时删除正文文件 ' + (n.file || '') + '，提交可在 GitHub 回滚。')) return;
+        deleteItems([id]);
+      }
+      return;
+    }
+  });
+
+  $('tbody').addEventListener('change', function (e) {
+    const cb = e.target.closest('input.rowcheck');
+    if (!cb) return;
+    const id = cb.getAttribute('data-id');
+    if (cb.checked) selected.add(id); else selected.delete(id);
+    updateBulkBar();
+  });
+
+  /* ---------------- 启动 ---------------- */
+  try { token = localStorage.getItem(TOKEN_KEY) || ''; } catch (_) { token = ''; }
+  if (token) {
+    $('authPanel').hidden = true;   // 先藏起来避免闪，loadAll 失败会重新显示
+    $('tokenInput').value = token;
+    setSync('busy', '连接中…');
+    loadAll().catch(function () { $('authPanel').hidden = false; });
+  }
+})();
+</script>
+</body>
+</html>
