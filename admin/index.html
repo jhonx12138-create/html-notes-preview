@@ -4,11 +4,16 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="robots" content="noindex, nofollow">
+<meta name="color-scheme" content="light">
+<link rel="icon" href="data:,">
 <title>书阁 · 后台</title>
 <style>
 /* ===================================================================
-   书阁后台（阶段 1）
+   书阁后台 v1.1（阶段 1 界面重做 + 分类汇总）
    ------------------------------------------------------------------
+   视觉语言与 APP 一致：暖纸底 #FFFBF5 / 朱砂主色 #C97064 / 宋体标题。
+   分类配色直接复用 APP 书卡封面色（CAT_COLORS），两端一眼同族。
+
    设计约束（安全）：没有 token 时不请求、不预置任何书目数据。
    页面本身是公开的（GitHub Pages 没有访问控制），所以数据只在
    通过 GitHub API 鉴权后才从仓库拉取，HTML 里不写死任何笔记内容。
@@ -23,148 +28,363 @@
   --ink: #1A1A2E;
   --ink2: #5C6370;
   --ink3: #9CA3AF;
-  --line: #EDE6DA;
-  --accent: #1F5F4B;
-  --accent-soft: #E6F2EC;
+  --line: #F0EBE0;
+  --line2: #E5DCCB;
+  --soft: #FBF7F0;
+  --accent: #C97064;
+  --accent-deep: #A8584E;
+  --accent-soft: #FDF0ED;
   --danger: #B4342C;
   --danger-soft: #FBEBE9;
   --warn: #8A5A00;
   --warn-soft: #FDF3E0;
-  --radius: 12px;
-  --shadow: 0 1px 2px rgba(26,26,46,.05), 0 8px 24px rgba(26,26,46,.06);
+  --gold: #A9772F;
+  --serif: "Songti SC", "STSong", "Noto Serif SC", "SimSun", Georgia, serif;
+  --sans: -apple-system, BlinkMacSystemFont, "SF Pro Display", "PingFang SC", "Noto Sans SC", "Microsoft YaHei", system-ui, sans-serif;
+  --shadow: 0 1px 2px rgba(26,26,46,.04), 0 14px 34px -18px rgba(26,26,46,.16);
+  --shadow-sm: 0 1px 2px rgba(26,26,46,.05);
 }
 * { margin: 0; padding: 0; box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
 body {
-  background: var(--bg); color: var(--ink);
-  font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", system-ui, sans-serif;
+  background:
+    radial-gradient(1100px 380px at 50% -140px, #FCEFE4 0%, rgba(252,239,228,0) 70%),
+    var(--bg);
+  color: var(--ink);
+  font-family: var(--sans);
   font-size: 14px; line-height: 1.6;
-  -webkit-text-size-adjust: 100%;
-  padding: 0 0 60px;
+  padding: 0 0 72px;
+  min-height: 100vh;
 }
-.wrap { max-width: 1080px; margin: 0 auto; padding: 0 20px; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 6px; }
+.wrap { max-width: 1120px; margin: 0 auto; padding: 0 24px; }
 
 /* ---- 顶栏 ---- */
 header {
-  position: sticky; top: 0; z-index: 20;
-  background: rgba(255,251,245,.92);
-  -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px);
+  position: sticky; top: 0; z-index: 30;
+  background: rgba(255,251,245,.86);
+  -webkit-backdrop-filter: blur(14px) saturate(1.15); backdrop-filter: blur(14px) saturate(1.15);
   border-bottom: 1px solid var(--line);
 }
-.hd { display: flex; align-items: center; gap: 12px; height: 60px; }
-.hd h1 { font-size: 16px; font-weight: 600; letter-spacing: .2px; }
-.hd .tag { font-size: 11px; color: var(--ink3); border: 1px solid var(--line); border-radius: 999px; padding: 1px 8px; }
+.hd { display: flex; align-items: center; gap: 12px; height: 64px; }
+.brand { display: flex; align-items: center; gap: 11px; text-decoration: none; color: inherit; }
+.logo {
+  width: 34px; height: 34px; border-radius: 11px; flex-shrink: 0;
+  background: linear-gradient(145deg, #D88575, #B05B4E);
+  color: #fff; display: grid; place-items: center;
+  font-family: var(--serif); font-size: 19px; font-weight: 700; line-height: 1;
+  box-shadow: 0 5px 12px -4px rgba(168,88,78,.55);
+}
+.hd h1 { font-family: var(--serif); font-size: 19px; font-weight: 700; letter-spacing: .5px; display: flex; align-items: baseline; gap: 8px; }
+.hd h1 .sub { font-family: var(--sans); font-size: 11.5px; font-weight: 500; color: var(--ink3); letter-spacing: .6px; }
 .hd .spacer { flex: 1; }
-.hd .sync { font-size: 12px; color: var(--ink2); display: flex; align-items: center; gap: 6px; }
-.dot { width: 6px; height: 6px; border-radius: 50%; background: var(--ink3); }
-.dot.ok { background: #2E8B57; }
-.dot.busy { background: #D09A22; }
-.dot.err { background: var(--danger); }
+.sync {
+  display: inline-flex; align-items: center; gap: 7px; font-size: 12px; color: var(--ink2);
+  background: rgba(255,255,255,.85); border: 1px solid var(--line); border-radius: 999px;
+  padding: 4px 12px 4px 10px; white-space: nowrap;
+}
+.dot { width: 7px; height: 7px; border-radius: 50%; background: var(--ink3); flex-shrink: 0; }
+.dot.ok { background: #4C9A74; box-shadow: 0 0 0 3px rgba(76,154,116,.14); }
+.dot.busy { background: #D09A22; animation: pulse 1s ease-in-out infinite; }
+.dot.err { background: var(--danger); box-shadow: 0 0 0 3px rgba(180,52,44,.14); }
+@keyframes pulse { 50% { opacity: .35; } }
+.hd-link {
+  font-size: 12.5px; color: var(--ink2); text-decoration: none; white-space: nowrap;
+  padding: 5px 10px; border-radius: 8px; transition: background .16s ease, color .16s ease;
+}
+.hd-link:hover { background: var(--accent-soft); color: var(--accent-deep); }
 
 /* ---- 通用控件 ---- */
 button {
-  font: inherit; cursor: pointer; border: 1px solid var(--line);
+  font: inherit; cursor: pointer; border: 1px solid var(--line2);
   background: var(--card); color: var(--ink);
-  border-radius: 8px; padding: 6px 12px;
-  transition: background .16s ease, border-color .16s ease, opacity .16s ease;
+  border-radius: 9px; padding: 6px 13px;
+  transition: background .16s ease, border-color .16s ease, color .16s ease, opacity .16s ease, box-shadow .16s ease;
   touch-action: manipulation;
 }
-button:hover:not(:disabled) { background: #FAF6EF; border-color: #DFD5C6; }
+button:hover:not(:disabled) { background: #FCF8F1; border-color: #DCCFBC; }
 button:disabled { opacity: .45; cursor: not-allowed; }
-button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
-button.primary:hover:not(:disabled) { background: #1A5140; border-color: #1A5140; }
+button.primary {
+  background: linear-gradient(180deg, #D27E70, var(--accent)); border-color: #BD675B; color: #fff;
+  box-shadow: 0 4px 12px -5px rgba(201,112,100,.65);
+}
+button.primary:hover:not(:disabled) { background: linear-gradient(180deg, #C67364, var(--accent-deep)); border-color: var(--accent-deep); }
 button.danger { color: var(--danger); border-color: #E7C4C0; }
 button.danger:hover:not(:disabled) { background: var(--danger-soft); }
-button.ghost { background: transparent; }
-button.sm { padding: 3px 9px; font-size: 12.5px; border-radius: 7px; }
+button.ghost { background: transparent; border-color: transparent; color: var(--ink2); }
+button.ghost:hover:not(:disabled) { background: var(--accent-soft); color: var(--accent-deep); border-color: transparent; }
+button.ghost.del:hover:not(:disabled) { background: var(--danger-soft); color: var(--danger); }
+button.sm { padding: 4px 10px; font-size: 12.5px; border-radius: 8px; }
 
 input, select {
   font: inherit; color: var(--ink); background: var(--card);
-  border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px;
+  border: 1px solid var(--line2); border-radius: 9px; padding: 7px 11px;
   outline: none; transition: border-color .16s ease, box-shadow .16s ease;
   max-width: 100%;
 }
-input:focus, select:focus { border-color: #C9BCA6; box-shadow: 0 0 0 3px rgba(31,95,75,.08); }
+input:focus, select:focus { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(201,112,100,.14); }
 input::placeholder { color: var(--ink3); }
+input[type="checkbox"] { accent-color: var(--accent); width: 15px; height: 15px; cursor: pointer; padding: 0; }
 
-.card { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); }
-
-/* ---- 授权面板 ---- */
-#authPanel { margin-top: 28px; padding: 24px; }
-#authPanel h2 { font-size: 15px; font-weight: 600; margin-bottom: 4px; }
-#authPanel .lead { color: var(--ink2); font-size: 13px; margin-bottom: 18px; }
-.steps { background: #FBF7F0; border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; margin-bottom: 18px; }
-.steps ol { margin: 0; padding-left: 20px; color: var(--ink2); font-size: 13px; }
-.steps ol li { margin: 5px 0; }
-.steps code {
+.card {
+  background: var(--card); border: 1px solid var(--line); border-radius: 18px;
+  box-shadow: var(--shadow);
+}
+code {
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px;
   background: #fff; border: 1px solid var(--line); border-radius: 5px; padding: 1px 5px;
 }
-.authrow { display: flex; gap: 10px; flex-wrap: wrap; }
-.authrow input { flex: 1; min-width: 260px; font-family: ui-monospace, Menlo, monospace; font-size: 13px; }
-.hint { font-size: 12px; color: var(--ink3); margin-top: 10px; }
-.hint.warn { color: var(--warn); background: var(--warn-soft); border: 1px solid #F0DFC0; border-radius: 8px; padding: 8px 10px; margin-top: 14px; }
 
-/* ---- 工具栏 ---- */
-#listPanel { margin-top: 24px; }
-.toolbar { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; padding: 14px 16px; border-bottom: 1px solid var(--line); }
-.toolbar .grow { flex: 1; }
-.toolbar input[type="search"] { width: 220px; }
-.bulkbar { display: none; gap: 8px; align-items: center; padding: 10px 16px; background: var(--accent-soft); border-bottom: 1px solid #D6E7DF; font-size: 13px; color: #17493A; }
-.bulkbar.show { display: flex; flex-wrap: wrap; }
-
-/* ---- 表格 ---- */
-.tablewrap { overflow-x: auto; }
-table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
-thead th {
-  text-align: left; font-weight: 500; color: var(--ink2); font-size: 12px;
-  padding: 10px 10px; border-bottom: 1px solid var(--line); white-space: nowrap;
-  background: #FDFAF4; position: sticky; top: 0; z-index: 2;
+/* ---- 授权面板 ---- */
+#authPanel { max-width: 640px; margin: 44px auto 0; overflow: hidden; }
+.auth-hero {
+  position: relative; overflow: hidden;
+  padding: 30px 32px 24px;
+  background: linear-gradient(160deg, #FFF9F0 0%, #FDF0E8 55%, #FAE6DC 100%);
+  border-bottom: 1px solid var(--line);
 }
-tbody td { padding: 9px 10px; border-bottom: 1px solid #F3EDE3; vertical-align: middle; }
-tbody tr:hover { background: #FDFAF6; }
-td.num { color: var(--ink3); font-variant-numeric: tabular-nums; width: 44px; }
-/* 日期列 2026-05-07 在窄列里会被拆成两行，钉死 nowrap 并给足宽度 */
-td.date-cell, thead th.date-cell { white-space: nowrap; width: 104px; }
-td.title { max-width: 320px; }
-td.title .t { font-weight: 500; display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-td.title .f { font-size: 11.5px; color: var(--ink3); font-family: ui-monospace, Menlo, monospace; }
-.pill { display: inline-block; font-size: 11.5px; padding: 1px 7px; border-radius: 999px; background: #F3EEE3; color: var(--ink2); white-space: nowrap; }
-.pill.rate { background: #FBF1DC; color: #8A5A00; }
-.pill.norate { background: #F3F3F1; color: var(--ink3); }
-td.ops { text-align: right; white-space: nowrap; }
-td.ops button { margin-left: 6px; }
+.auth-hero::after {
+  content: '阁'; position: absolute; right: 18px; top: 10px;
+  font-family: var(--serif); font-size: 104px; line-height: 1; font-weight: 700;
+  color: rgba(201,112,100,.11); pointer-events: none; user-select: none;
+}
+.auth-hero .kicker { font-size: 11px; letter-spacing: 2.4px; font-weight: 600; color: var(--accent-deep); margin-bottom: 8px; }
+.auth-hero h2 { font-family: var(--serif); font-size: 25px; font-weight: 700; letter-spacing: .4px; }
+.auth-hero p { color: var(--ink2); font-size: 13.5px; margin-top: 6px; max-width: 460px; }
+.auth-body { padding: 22px 32px 28px; }
+.steps {
+  list-style: none; counter-reset: st;
+  background: var(--soft); border: 1px solid var(--line); border-radius: 13px;
+  padding: 15px 18px; margin-bottom: 18px;
+  display: flex; flex-direction: column; gap: 9px;
+}
+.steps li { counter-increment: st; display: flex; gap: 10px; font-size: 13px; color: var(--ink2); line-height: 1.65; }
+.steps li::before {
+  content: counter(st); flex: 0 0 20px; height: 20px; margin-top: 2px;
+  border-radius: 50%; background: #fff; border: 1px solid var(--line2);
+  color: var(--accent-deep); font-size: 11.5px; font-weight: 600;
+  display: grid; place-items: center;
+}
+.steps b { color: var(--ink); font-weight: 600; }
+.authrow { display: flex; gap: 10px; flex-wrap: wrap; }
+.authrow input {
+  flex: 1; min-width: 240px; font-family: ui-monospace, Menlo, monospace; font-size: 13px;
+  border-radius: 11px; padding: 10px 13px; background: #fff;
+}
+.authrow button { border-radius: 11px; padding: 10px 22px; font-weight: 600; }
+.hint { font-size: 12px; color: var(--ink3); margin-top: 12px; }
+.hint.warn { color: var(--warn); background: var(--warn-soft); border: 1px solid #F0DFC0; border-radius: 10px; padding: 9px 12px; margin-top: 16px; line-height: 1.6; }
+
+/* ---- 总览统计 ---- */
+#listPanel { margin-top: 26px; }
+.stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
+.stat {
+  position: relative; display: flex; flex-direction: column; gap: 1px; text-align: left;
+  background: var(--card); border: 1px solid var(--line); border-radius: 16px;
+  padding: 16px 18px 15px; box-shadow: var(--shadow-sm); font: inherit; color: inherit;
+}
+.stat .s-ico {
+  position: absolute; right: 13px; top: 13px; width: 30px; height: 30px; border-radius: 9px;
+  background: var(--accent-soft); color: var(--accent-deep); display: grid; place-items: center;
+}
+.stat .s-ico svg { width: 16px; height: 16px; }
+.stat .s-label { font-size: 12px; color: var(--ink3); letter-spacing: .3px; }
+.stat .s-val { font-size: 27px; font-weight: 650; letter-spacing: -.6px; line-height: 1.3; font-variant-numeric: tabular-nums; color: var(--ink); }
+.stat .s-val small { font-size: 12.5px; font-weight: 500; color: var(--ink3); margin-left: 3px; letter-spacing: 0; }
+.stat .s-sub { font-size: 12px; color: var(--ink2); margin-top: 1px; padding-right: 26px; }
+.stat .s-bar { height: 4px; border-radius: 99px; background: #F2ECE1; margin-top: 9px; overflow: hidden; }
+.stat .s-bar i { display: block; height: 100%; border-radius: 99px; background: linear-gradient(90deg, #D88575, #B05B4E); }
+.stat.clickable { cursor: pointer; transition: border-color .16s ease, background .16s ease, box-shadow .16s ease; }
+button.stat.clickable:hover { border-color: #E6C9BF; background: #FFFDFA; }
+button.stat.clickable[aria-pressed="true"] {
+  border-color: var(--accent); background: #FFF7F3;
+  box-shadow: 0 0 0 3px rgba(201,112,100,.13);
+}
+.stat.clickable[aria-pressed="true"] .s-ico { background: var(--accent); color: #fff; }
+
+/* ---- 区块标题 ---- */
+.sec-head { display: flex; align-items: baseline; gap: 10px; margin: 26px 2px 12px; flex-wrap: wrap; }
+.sec-head h2 { font-family: var(--serif); font-size: 17px; font-weight: 700; letter-spacing: .3px; }
+.sec-head .tip { font-size: 12px; color: var(--ink3); }
+
+/* ---- 分类汇总卡 ---- */
+.cat-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(198px, 1fr)); gap: 12px; }
+.cat-card {
+  --cc: #8C8C94;
+  position: relative; overflow: hidden; text-align: left; font: inherit; color: inherit;
+  display: flex; flex-direction: column; gap: 7px;
+  background: var(--card); border: 1px solid var(--line); border-radius: 14px;
+  padding: 13px 15px 12px 17px; cursor: pointer; box-shadow: var(--shadow-sm);
+  transition: transform .16s ease, border-color .16s ease, box-shadow .16s ease, background .16s ease;
+}
+.cat-card::before {
+  content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 4px;
+  background: var(--cc); opacity: .82;
+}
+button.cat-card:hover { transform: translateY(-1px); border-color: #E3D5C2; background: var(--card); box-shadow: 0 8px 20px -12px rgba(26,26,46,.22); }
+button.cat-card[aria-pressed="true"] { border-color: var(--cc); background: #FFFCF7; box-shadow: 0 0 0 2px rgba(26,26,46,.05), 0 8px 20px -12px rgba(26,26,46,.22); }
+button.cat-card[aria-pressed="true"]:hover { background: #FFFCF7; border-color: var(--cc); }
+.cat-card[aria-pressed="true"] .cc-check { opacity: 1; transform: scale(1); }
+.cc-top { display: flex; align-items: center; gap: 7px; min-width: 0; }
+.cc-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--cc); flex-shrink: 0; }
+.cc-name { font-size: 13px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; }
+.cc-check {
+  opacity: 0; transform: scale(.6); transition: opacity .16s ease, transform .16s ease;
+  width: 16px; height: 16px; border-radius: 50%; background: var(--cc); color: #fff;
+  font-size: 10px; display: grid; place-items: center; flex-shrink: 0;
+}
+.cc-mid { display: flex; align-items: baseline; gap: 4px; }
+.cc-count { font-size: 24px; font-weight: 650; letter-spacing: -.5px; line-height: 1.2; font-variant-numeric: tabular-nums; }
+.cc-unit { font-size: 11.5px; color: var(--ink3); }
+.cc-avg { margin-left: auto; font-size: 12px; font-weight: 600; color: var(--gold); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.cc-avg.none { color: var(--ink3); font-weight: 500; }
+.cc-dist { display: flex; height: 4px; border-radius: 99px; overflow: hidden; background: #F2ECE1; gap: 0; }
+.cc-dist i { display: block; height: 100%; }
+.cc-foot { font-size: 11.5px; color: var(--ink3); font-variant-numeric: tabular-nums; }
+.cc-foot .warn { color: var(--warn); }
+
+/* ---- 列表卡片 ---- */
+.list-card { margin-top: 4px; overflow: hidden; }
+.toolbar {
+  display: flex; gap: 10px; align-items: center; flex-wrap: wrap;
+  padding: 13px 16px; border-bottom: 1px solid var(--line);
+  background: linear-gradient(180deg, #FFFDF9, #FEFBF5);
+}
+.searchbox { position: relative; flex: 1 1 200px; max-width: 320px; }
+.searchbox svg {
+  position: absolute; left: 11px; top: 50%; transform: translateY(-50%);
+  width: 15px; height: 15px; color: var(--ink3); pointer-events: none;
+}
+.searchbox input { width: 100%; padding: 7px 13px 7px 32px; border-radius: 999px; background: #fff; }
+.toolbar .grow { flex: 1; }
+.count-pill {
+  font-size: 12px; color: var(--ink2); background: #F7F1E7; border-radius: 999px;
+  padding: 3px 10px; white-space: nowrap; font-variant-numeric: tabular-nums;
+}
+.chip-clear {
+  font-size: 12px; color: var(--accent-deep); background: var(--accent-soft); border: 1px solid #F3D8D0;
+  border-radius: 999px; padding: 3px 10px; white-space: nowrap;
+}
+.chip-clear:hover:not(:disabled) { background: #FBE6E0; border-color: #E9C3B9; }
+
+.bulkbar {
+  display: none; gap: 8px; align-items: center; flex-wrap: wrap;
+  padding: 10px 16px; background: var(--accent-soft); border-bottom: 1px solid #F3DAD2;
+  font-size: 13px; color: #8A4036;
+}
+.bulkbar.show { display: flex; }
+.bulkbar select { padding: 4px 8px; font-size: 12.5px; border-radius: 8px; }
+.bulkbar .grow { flex: 1; }
+
+/* ---- 表格（按分类分 tbody） ---- */
+.tablewrap { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+table { width: 100%; border-collapse: collapse; font-size: 13.5px; min-width: 640px; }
+thead th {
+  text-align: left; font-weight: 500; color: var(--ink3); font-size: 11.5px; letter-spacing: .4px;
+  padding: 9px 12px; border-bottom: 1px solid var(--line); white-space: nowrap;
+  background: #FDFBF6;
+}
+th.c-chk, td.chk { width: 36px; padding-left: 16px; padding-right: 0; }
+th.c-id, td.num { width: 42px; color: var(--ink3); font-variant-numeric: tabular-nums; font-size: 12.5px; }
+th.c-author { width: 118px; }
+th.c-date { width: 100px; }
+th.c-rt { width: 82px; }
+th.c-ops { width: 124px; }
+
+/* 分类组头 */
+tr.group-row td { padding: 0; border-bottom: 1px solid var(--line); background: #FCF9F3; }
+button.group-head {
+  width: 100%; display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+  padding: 9px 16px 9px 14px; text-align: left; font: inherit; color: var(--ink);
+  background: transparent; border: 0; border-radius: 0;
+}
+button.group-head:hover:not(:disabled) { background: #F9F3E9; border-color: transparent; }
+.chev { width: 12px; height: 12px; color: var(--ink3); transition: transform .18s ease; flex-shrink: 0; }
+tr.group-row.collapsed .chev { transform: rotate(-90deg); }
+.cat-dot { width: 9px; height: 9px; border-radius: 50%; flex-shrink: 0; }
+.g-name { font-family: var(--serif); font-size: 14.5px; font-weight: 700; letter-spacing: .3px; }
+.g-count {
+  font-size: 11.5px; color: var(--ink2); background: #F2ECE1; border-radius: 999px;
+  padding: 1px 8px; font-variant-numeric: tabular-nums; white-space: nowrap;
+}
+.g-meta { font-size: 12px; color: var(--ink3); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.g-meta.warn { color: var(--warn); background: var(--warn-soft); border-radius: 999px; padding: 0 7px; }
+.g-spacer { flex: 1; }
+.g-hint { font-size: 11.5px; color: var(--ink3); flex-shrink: 0; }
+tr.group-row.collapsed td { border-bottom-color: var(--line); }
+
+/* 数据行 */
+tr.note-row > td {
+  padding: 9px 12px; border-bottom: 1px solid #F5F0E7; vertical-align: middle; transition: background .12s ease;
+}
+tr.note-row:hover > td { background: #FDFAF5; }
+td.author { color: var(--ink2); font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 130px; }
+td.date-cell { color: var(--ink2); font-size: 12.5px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+td.title { max-width: 340px; }
+td.title .t { font-weight: 550; display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink); }
+td.title .f { font-size: 11.5px; color: var(--ink3); font-family: ui-monospace, Menlo, monospace; display: block; margin-top: 1px; }
+.pill { display: inline-block; font-size: 11.5px; padding: 1px 8px; border-radius: 999px; background: #F3EEE3; color: var(--ink2); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.pill.rate { background: #FBF1DC; color: var(--gold); font-weight: 600; }
+.pill.norate { background: #F4F3F0; color: var(--ink3); }
+td.ops { text-align: right; white-space: nowrap; padding-right: 14px; }
+td.ops button { margin-left: 2px; }
 
 /* ---- 行内编辑 ---- */
-tr.editor > td { background: #FCFAF5; border-bottom: 1px solid var(--line); padding: 14px 10px 16px; }
-.editor-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px 14px; margin-bottom: 12px; }
+tr.editor > td { background: #FFFCF5; padding: 0; border-bottom: 1px solid var(--line); }
+.editor-box { padding: 15px 18px 15px 16px; border-left: 3px solid var(--accent); background: #FFFCF5; }
+.editor-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px 14px; margin-bottom: 13px; }
 .field { display: flex; flex-direction: column; gap: 4px; }
-.field label { font-size: 11.5px; color: var(--ink3); }
-.field input, .field select { width: 100%; }
-.editor-actions { display: flex; gap: 8px; align-items: center; }
+.field label { font-size: 11.5px; color: var(--ink3); letter-spacing: .3px; }
+.field input, .field select { width: 100%; background: #fff; }
+.editor-actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .editor-actions .note { font-size: 12px; color: var(--ink3); }
 
 /* ---- 空态 / 加载 ---- */
-.empty { text-align: center; color: var(--ink3); padding: 48px 20px; font-size: 13px; }
-.spinner { width: 16px; height: 16px; border: 2px solid #DCD3C4; border-top-color: var(--accent); border-radius: 50%; animation: spin .8s linear infinite; display: inline-block; vertical-align: -3px; }
+.empty { text-align: center; color: var(--ink3); padding: 46px 20px; font-size: 13px; }
+.empty .big { font-family: var(--serif); font-size: 16px; color: var(--ink2); margin-bottom: 4px; }
+.empty svg { width: 34px; height: 34px; color: #DDD3C3; margin-bottom: 8px; }
+.spinner { width: 16px; height: 16px; border: 2px solid #E5DACA; border-top-color: var(--accent); border-radius: 50%; animation: spin .8s linear infinite; display: inline-block; vertical-align: -3px; }
 @keyframes spin { to { transform: rotate(360deg); } }
+
+footer.ft { text-align: center; color: var(--ink3); font-size: 12px; margin-top: 26px; }
 
 /* ---- toast ---- */
 #toast {
   position: fixed; left: 50%; bottom: 28px; transform: translateX(-50%) translateY(12px);
-  background: #1A1A2E; color: #fff; font-size: 13px;
-  padding: 9px 16px; border-radius: 999px; box-shadow: 0 8px 24px rgba(26,26,46,.25);
+  background: #23233A; color: #fff; font-size: 13px;
+  padding: 10px 18px; border-radius: 999px; box-shadow: 0 10px 28px rgba(26,26,46,.28);
   opacity: 0; pointer-events: none; transition: opacity .2s ease, transform .2s ease; z-index: 99;
-  max-width: 86vw;
+  max-width: 86vw; text-align: center;
 }
 #toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
 #toast.err { background: #7A241E; }
 
-@media (max-width: 640px) {
-  .wrap { padding: 0 14px; }
-  .toolbar input[type="search"] { width: 100%; }
-  td.title { max-width: 180px; }
-  .hd .tag { display: none; }
-  thead th:nth-child(4), tbody td:nth-child(4) { }
+@media (max-width: 860px) {
+  .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 680px) {
+  .wrap { padding: 0 16px; }
+  .hd { height: 58px; gap: 8px; }
+  .hd h1 .sub { display: none; }
+  .hd-link { display: none; }
+  #authPanel { margin-top: 20px; }
+  .auth-hero { padding: 24px 22px 20px; }
+  .auth-hero::after { font-size: 78px; right: 12px; }
+  .auth-body { padding: 20px 22px 24px; }
+  .cat-grid { grid-template-columns: repeat(auto-fill, minmax(152px, 1fr)); gap: 10px; }
+  .cc-count { font-size: 21px; }
+  .searchbox { max-width: none; }
+  th.c-author, td.author, th.c-date, td.date-cell { display: none; }
+  table { min-width: 0; }
+  thead th, tr.note-row > td { padding-left: 8px; padding-right: 8px; }
+  td.title { max-width: none; }
+  td.title .t, td.title .f { max-width: 122px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  th.c-chk, td.chk { padding-left: 12px; padding-right: 2px; width: 30px; }
+  th.c-id, td.num { width: 24px; padding-left: 2px; padding-right: 2px; }
+  th.c-rt, td.rt { width: 56px; padding-left: 4px; padding-right: 4px; }
+  th.c-ops, td.ops { width: 80px; padding-left: 0; padding-right: 8px; }
+  td.ops button { padding: 4px 5px; margin-left: 0; font-size: 12px; }
+  .editor-grid { grid-template-columns: 1fr 1fr; }
 }
 </style>
 </head>
@@ -172,9 +392,12 @@ tr.editor > td { background: #FCFAF5; border-bottom: 1px solid var(--line); padd
 
 <header>
   <div class="wrap hd">
-    <h1>书阁 · 后台</h1>
-    <span class="tag">阶段 1</span>
+    <a class="brand" href="./" aria-label="书阁后台">
+      <span class="logo" aria-hidden="true">阁</span>
+      <h1>书阁 <span class="sub">后台 · 管理台</span></h1>
+    </a>
     <span class="spacer"></span>
+    <a class="hd-link" href="../index.html" target="_blank" rel="noopener">查看 APP ↗</a>
     <span class="sync"><span class="dot" id="syncDot"></span><span id="syncText">未连接</span></span>
   </div>
 </header>
@@ -183,68 +406,74 @@ tr.editor > td { background: #FCFAF5; border-bottom: 1px solid var(--line); padd
 
   <!-- 未授权：只有这一块，页面上没有任何书目数据 -->
   <section id="authPanel" class="card">
-    <h2>连接你的仓库</h2>
-    <p class="lead">后台直接读写 GitHub 仓库里的 <code>notes.json</code>，保存即发布。需要一个只授权这一个仓库的令牌。</p>
-
-    <div class="steps">
-      <ol>
-        <li>打开 <code>github.com/settings/personal-access-tokens/new</code>（Fine-grained token）</li>
-        <li>Token name 随填；<b>Expiration</b> 建议 90 天或自定义</li>
-        <li><b>Repository access</b> → Only select repositories → 勾 <code>html-notes-preview</code></li>
-        <li><b>Permissions</b> → Repository permissions → <b>Contents: Read and write</b>（其余全部留 No access）</li>
-        <li>Generate token，复制 <code>github_pat_...</code> 那一串，粘贴到下面</li>
+    <div class="auth-hero">
+      <div class="kicker">SHUGE ADMIN</div>
+      <h2>连接你的书阁仓库</h2>
+      <p>后台直接读写 GitHub 仓库里的 <code>notes.json</code>，保存即发布。用一个只授权这一个仓库的令牌即可。</p>
+    </div>
+    <div class="auth-body">
+      <ol class="steps">
+        <li><span>打开 <code>github.com/settings/personal-access-tokens/new</code>（Fine-grained token）</span></li>
+        <li><span>Token name 随填；<b>Expiration</b> 建议 90 天或自定义</span></li>
+        <li><span><b>Repository access</b> → Only select repositories → 勾 <code>html-notes-preview</code></span></li>
+        <li><span><b>Permissions</b> → Repository permissions → <b>Contents: Read and write</b>（其余全部留 No access，Metadata 自动跟随不用管）</span></li>
+        <li><span>Generate token，复制 <code>github_pat_...</code> 那一串，粘贴到下面</span></li>
       </ol>
-    </div>
 
-    <div class="authrow">
-      <input id="tokenInput" type="password" autocomplete="off" spellcheck="false" placeholder="github_pat_xxxxxxxxxxxxxxxx">
-      <button class="primary" id="connectBtn">连接</button>
-    </div>
+      <div class="authrow">
+        <input id="tokenInput" type="password" autocomplete="off" spellcheck="false" placeholder="github_pat_xxxxxxxxxxxxxxxx">
+        <button class="primary" id="connectBtn">连接</button>
+      </div>
 
-    <p class="hint warn">令牌会以明文存在这台浏览器的 localStorage 里。只在个人设备上使用；不要用 classic token，不要给 <code>repo</code> 全权限。随时可以在 GitHub 设置页撤销。</p>
+      <p class="hint warn">令牌以明文存在这台浏览器的 localStorage 里，只在个人设备上使用；不要用 classic token，不要给 <code>repo</code> 全权限。随时可在 GitHub 设置页撤销。</p>
+    </div>
   </section>
 
   <!-- 已授权 -->
   <section id="listPanel" hidden>
-    <div class="card">
+    <div class="stats" id="stats"></div>
+
+    <div class="sec-head">
+      <h2>分类汇总</h2>
+      <span class="tip" id="catTip">点一张分类卡，下面的书目只看这一类</span>
+    </div>
+    <div class="cat-grid" id="catGrid"></div>
+
+    <div class="sec-head" style="margin-bottom:10px">
+      <h2>读书笔记</h2>
+      <span class="tip">按分类分组 · 点分组标题收起 / 展开</span>
+    </div>
+    <div class="list-card card">
       <div class="toolbar">
-        <input type="search" id="q" placeholder="搜书名 / 作者 / 分类">
-        <select id="catFilter"><option value="">全部分类</option></select>
+        <div class="searchbox">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg>
+          <input type="search" id="q" placeholder="搜书名 / 作者 / 分类 / ID" aria-label="搜索书目">
+        </div>
+        <span id="countInfo" class="count-pill"></span>
+        <button class="sm ghost" id="clearFilters" hidden>清除筛选</button>
         <span class="grow"></span>
-        <span id="countInfo" class="pill"></span>
+        <button class="sm" id="toggleAllBtn" hidden>全部收起</button>
         <button class="sm" id="reloadBtn">刷新</button>
         <button class="sm ghost" id="logoutBtn">断开</button>
       </div>
 
       <div class="bulkbar" id="bulkbar">
         <span id="bulkCount"></span>
-        <select id="bulkCat">
+        <select id="bulkCat" aria-label="移到分类">
           <option value="">移到分类…</option>
         </select>
         <button class="sm" id="bulkCatBtn">应用</button>
-        <span style="flex:1"></span>
+        <span class="grow"></span>
         <button class="sm danger" id="bulkDelBtn">批量删除</button>
         <button class="sm ghost" id="bulkClear">取消选择</button>
       </div>
 
       <div class="tablewrap">
-        <table>
-          <thead>
-            <tr>
-              <th style="width:34px"><input type="checkbox" id="checkAll"></th>
-              <th style="width:44px">ID</th>
-              <th>书名 / 文件</th>
-              <th style="width:110px">作者</th>
-              <th style="width:110px">分类</th>
-              <th style="width:104px" class="date-cell">日期</th>
-              <th style="width:70px">豆瓣</th>
-              <th style="width:96px"></th>
-            </tr>
-          </thead>
-          <tbody id="tbody"></tbody>
-        </table>
+        <table id="tbl"></table>
       </div>
     </div>
+
+    <footer class="ft">书阁后台 · 读写 GitHub 仓库 notes.json · 每次保存都是一次提交，可在 GitHub 回滚</footer>
   </section>
 
 </div>
@@ -261,12 +490,42 @@ tr.editor > td { background: #FCFAF5; border-bottom: 1px solid var(--line); padd
   const BRANCH = 'main';
   const TOKEN_KEY = 'shuge-admin-token';
 
+  /* 分类顺序与配色：与 APP 的 CAT_ORDER / CAT_PALETTES.c1 保持一致 */
+  const CAT_ORDER = ['AI与科技', '数学', '政治与经济', '社会与文化', '组织与管理', '商业与市场', '认知与心理', '通识与科普', '金融与财务', '其他'];
+  const CAT_COLORS = {
+    'AI与科技': '#2E7561', '数学': '#6E4491', '政治与经济': '#3A5F87', '社会与文化': '#9A5540',
+    '组织与管理': '#55684B', '通识与科普': '#8A7250', '金融与财务': '#96702F', '商业与市场': '#8E4055',
+    '认知与心理': '#37667A', '其他': '#4A4A44', '未分类': '#8C8C94'
+  };
+
+  const ICON = {
+    book: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M5 4.5A1.5 1.5 0 0 1 6.5 3H19v15H6.5A1.5 1.5 0 0 0 5 19.5z"/><path d="M5 19.5A1.5 1.5 0 0 0 6.5 21H19v-3"/></svg>',
+    grid: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><rect x="3.5" y="3.5" width="7" height="7" rx="1.6"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.6"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.6"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.6"/></svg>',
+    star: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="M12 3.8l2.5 5.1 5.6.8-4 4 .9 5.6-5-2.7-5 2.7.9-5.6-4-4 5.6-.8z"/></svg>',
+    alert: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4.2l8.8 15.6H3.2z"/><path d="M12 10v4.2"/><circle cx="12" cy="16.9" r=".5" fill="currentColor"/></svg>',
+    chev: '<svg class="chev" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 4.5l3 3 3-3"/></svg>',
+    empty: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 4.5A1.5 1.5 0 0 1 6.5 3H19v15H6.5A1.5 1.5 0 0 0 5 19.5z"/><path d="M5 19.5A1.5 1.5 0 0 0 6.5 21H19v-3"/></svg>'
+  };
+
+  const THEAD = '<thead><tr>'
+    + '<th class="c-chk"><input type="checkbox" id="checkAll" aria-label="全选当前列表"></th>'
+    + '<th class="c-id">ID</th>'
+    + '<th>书名 / 文件</th>'
+    + '<th class="c-author">作者</th>'
+    + '<th class="c-date">日期</th>'
+    + '<th class="c-rt">豆瓣</th>'
+    + '<th class="c-ops"></th>'
+    + '</tr></thead>';
+
   let token = '';
   let notes = [];          // notes.json 的内容
   let notesSha = '';       // 当前 notes.json 的 blob sha（PUT 时要带）
   let editingId = null;    // 正在行内编辑哪一条
   let selected = new Set();
   let busy = false;
+  let activeCat = '';      // 分类卡筛选（'' = 全部）
+  let onlyMissing = false; // 统计卡「缺评分」筛选
+  const collapsed = new Set(); // 收起的分类组
 
   const $ = (id) => document.getElementById(id);
 
@@ -305,6 +564,47 @@ tr.editor > td { background: #FCFAF5; border-bottom: 1px solid var(--line); padd
     return String(s == null ? '' : s)
       .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
       .replace(/"/g, '&quot;');
+  }
+
+  /* 评分统一按数字处理（仓库里是老数据时可能是字符串或数字，后台永远写回字符串） */
+  function ratingOf(n) {
+    if (n.rating == null || n.rating === '') return null;
+    const r = Number(n.rating);
+    return isFinite(r) && r > 0 ? r : null;
+  }
+
+  function catColor(c) { return CAT_COLORS[c] || '#8C8C94'; }
+  function catRank(c) {
+    if (c === '未分类') return CAT_ORDER.length + 1;
+    const i = CAT_ORDER.indexOf(c);
+    return i >= 0 ? i : CAT_ORDER.length;
+  }
+
+  /* 把一组书目按分类汇总：数量 / 均分 / 评分分布 / 缺评分 */
+  function buildGroups(list) {
+    const map = new Map();
+    for (const n of list) {
+      const c = n.category || '未分类';
+      let g = map.get(c);
+      if (!g) {
+        g = { cat: c, color: catColor(c), items: [], count: 0, rated: 0, missing: 0, sum: 0, dist: [0, 0, 0] };
+        map.set(c, g);
+      }
+      g.items.push(n);
+      g.count++;
+      const r = ratingOf(n);
+      if (r == null) g.missing++;
+      else {
+        g.rated++; g.sum += r;
+        if (r >= 9) g.dist[0]++;
+        else if (r >= 8) g.dist[1]++;
+        else g.dist[2]++;
+      }
+    }
+    const gs = Array.from(map.values());
+    gs.forEach(g => { g.avg = g.rated ? g.sum / g.rated : null; });
+    gs.sort((a, b) => catRank(a.cat) - catRank(b.cat) || a.cat.localeCompare(b.cat, 'zh'));
+    return gs;
   }
 
   /* ---------------- GitHub API ---------------- */
@@ -420,90 +720,203 @@ tr.editor > td { background: #FCFAF5; border-bottom: 1px solid var(--line); padd
   }
 
   function fillCategoryOptions() {
-    const cats = Array.from(new Set(notes.map(n => n.category).filter(Boolean))).sort();
-    const f = $('catFilter');
+    const cats = buildGroups(notes).map(g => g.cat);
     const b = $('bulkCat');
-    const keepF = f.value, keepB = b.value;
-    f.innerHTML = '<option value="">全部分类</option>' +
-      cats.map(c => '<option value="' + esc(c) + '">' + esc(c) + '</option>').join('');
+    const keep = b.value;
     b.innerHTML = '<option value="">移到分类…</option>' +
       cats.map(c => '<option value="' + esc(c) + '">' + esc(c) + '</option>').join('');
-    f.value = keepF; b.value = keepB;
+    b.value = keep;
   }
 
-  /* ---------------- 渲染 ---------------- */
+  /* ---------------- 筛选 ---------------- */
   function filtered() {
     const q = $('q').value.trim().toLowerCase();
-    const cat = $('catFilter').value;
     return notes.filter(n => {
-      if (cat && n.category !== cat) return false;
+      if (activeCat && (n.category || '未分类') !== activeCat) return false;
+      if (onlyMissing && ratingOf(n) != null) return false;
       if (!q) return true;
       return String(n.title || '').toLowerCase().includes(q)
         || String(n.author || '').toLowerCase().includes(q)
-        || String(n.category || '').toLowerCase().includes(q);
+        || String(n.category || '').toLowerCase().includes(q)
+        || String(n.id || '').toLowerCase() === q;
     });
   }
 
+  /* ---------------- 渲染：总览统计 ---------------- */
+  function renderStats() {
+    const total = notes.length;
+    const all = buildGroups(notes);
+    const catCount = all.length;
+    const rated = all.reduce((s, g) => s + g.rated, 0);
+    const missing = total - rated;
+    const sum = all.reduce((s, g) => s + g.sum, 0);
+    const avg = rated ? sum / rated : null;
+    const pct = total ? Math.round(rated / total * 100) : 0;
+    const top = all.slice().sort((a, b) => b.count - a.count)[0];
+
+    $('stats').innerHTML =
+      '<div class="stat">'
+        + '<span class="s-ico">' + ICON.book + '</span>'
+        + '<div class="s-label">书目总数</div>'
+        + '<div class="s-val">' + total + '<small>本</small></div>'
+        + '<div class="s-sub">来自 notes.json</div>'
+      + '</div>'
+      + '<div class="stat">'
+        + '<span class="s-ico">' + ICON.grid + '</span>'
+        + '<div class="s-label">分类</div>'
+        + '<div class="s-val">' + catCount + '<small>个</small></div>'
+        + '<div class="s-sub">' + (top ? '最多：' + esc(top.cat) + ' ' + top.count + ' 本' : '—') + '</div>'
+      + '</div>'
+      + '<div class="stat">'
+        + '<span class="s-ico">' + ICON.star + '</span>'
+        + '<div class="s-label">平均评分</div>'
+        + '<div class="s-val">' + (avg != null ? avg.toFixed(2) : '—') + (avg != null ? '<small>分</small>' : '') + '</div>'
+        + '<div class="s-sub">已评 ' + rated + ' 本 · 覆盖 ' + pct + '%</div>'
+        + '<div class="s-bar"><i style="width:' + pct + '%"></i></div>'
+      + '</div>'
+      + '<button type="button" class="stat clickable" id="statMissing" aria-pressed="' + onlyMissing + '" title="只看还没填豆瓣评分的书">'
+        + '<span class="s-ico">' + ICON.alert + '</span>'
+        + '<div class="s-label">缺评分</div>'
+        + '<div class="s-val">' + missing + '<small>本</small></div>'
+        + '<div class="s-sub">' + (missing ? (onlyMissing ? '正在只看这些 · 点击取消' : '点击只看待补评分') : '全部已评分') + '</div>'
+      + '</button>';
+  }
+
+  /* ---------------- 渲染：分类汇总卡 ---------------- */
+  function renderCats() {
+    const gs = buildGroups(notes);
+    if (!gs.length) {
+      $('catGrid').innerHTML = '';
+      $('catTip').hidden = true;
+      return;
+    }
+    $('catTip').hidden = false;
+    $('catGrid').innerHTML = gs.map(g => {
+      const active = activeCat === g.cat;
+      const colors = [g.color, g.color + 'A8', g.color + '52', '#EBE3D5'];
+      const vals = [g.dist[0], g.dist[1], g.dist[2], g.missing];
+      const tips = ['9 分及以上 ' + g.dist[0] + ' 本', '8–9 分 ' + g.dist[1] + ' 本', '8 分以下 ' + g.dist[2] + ' 本', '暂无评分 ' + g.missing + ' 本'];
+      let segs = '';
+      vals.forEach((v, i) => {
+        if (v) segs += '<i style="width:' + (v / g.count * 100).toFixed(2) + '%;background:' + colors[i] + '" title="' + tips[i] + '"></i>';
+      });
+      const avgHtml = g.avg != null
+        ? '<span class="cc-avg">★ ' + g.avg.toFixed(2) + '</span>'
+        : '<span class="cc-avg none">暂无评分</span>';
+      const foot = g.missing
+        ? '已评 ' + g.rated + ' · <span class="warn">待补 ' + g.missing + '</span>'
+        : '评分齐全';
+      return '<button type="button" class="cat-card" data-act="pick-cat" data-cat="' + esc(g.cat) + '" aria-pressed="' + active + '" style="--cc:' + g.color + '" title="' + esc(g.cat) + '：' + g.count + ' 本，均分 ' + (g.avg != null ? g.avg.toFixed(2) : '—') + '">'
+        + '<span class="cc-top"><span class="cc-dot"></span><span class="cc-name">' + esc(g.cat) + '</span><span class="cc-check" aria-hidden="true">✓</span></span>'
+        + '<span class="cc-mid"><span class="cc-count">' + g.count + '</span><span class="cc-unit">本</span>' + avgHtml + '</span>'
+        + '<span class="cc-dist">' + segs + '</span>'
+        + '<span class="cc-foot">' + foot + '</span>'
+        + '</button>';
+    }).join('');
+  }
+
+  /* ---------------- 渲染：列表 ---------------- */
   function render() {
+    // 正在筛选的分类若已被改名 / 删空，自动放开
+    if (activeCat && !notes.some(n => (n.category || '未分类') === activeCat)) activeCat = '';
+
+    const q = $('q').value.trim();
+    const searching = !!q;
+    renderStats();
+    renderCats();
+
     const rows = filtered();
     $('countInfo').textContent = rows.length === notes.length
       ? '共 ' + notes.length + ' 本'
       : '筛选 ' + rows.length + ' / ' + notes.length;
+    $('clearFilters').hidden = !(activeCat || onlyMissing || q);
 
-    if (!rows.length) {
-      $('tbody').innerHTML = '<tr><td colspan="8" class="empty">没有匹配的书目</td></tr>';
-      updateBulkBar();
-      return;
+    const groups = buildGroups(rows);
+    let body = '';
+    if (!groups.length) {
+      body = '<tbody><tr><td colspan="7"><div class="empty">'
+        + ICON.empty
+        + '<div class="big">' + (notes.length ? '没有匹配的书目' : '仓库里还没有书目') + '</div>'
+        + (notes.length ? '换个关键词，或点上面的「清除筛选」' : '')
+        + '</div></td></tr></tbody>';
+    } else {
+      for (const g of groups) {
+        const isCollapsed = !searching && collapsed.has(g.cat);
+        body += '<tbody class="group" data-cat="' + esc(g.cat) + '">';
+        body += '<tr class="group-row' + (isCollapsed ? ' collapsed' : '') + '"><td colspan="7">'
+          + '<button type="button" class="group-head" data-act="toggle-group" data-cat="' + esc(g.cat) + '" aria-expanded="' + (!isCollapsed) + '">'
+          + ICON.chev
+          + '<span class="cat-dot" style="background:' + g.color + '"></span>'
+          + '<span class="g-name">' + esc(g.cat) + '</span>'
+          + '<span class="g-count">' + g.count + ' 本</span>'
+          + (g.avg != null ? '<span class="g-meta">均分 ★' + g.avg.toFixed(2) + '</span>' : '')
+          + (g.missing ? '<span class="g-meta warn">' + g.missing + ' 本待补评分</span>' : '')
+          + '<span class="g-spacer"></span>'
+          + '<span class="g-hint">' + (isCollapsed ? '展开' : '收起') + '</span>'
+          + '</button></td></tr>';
+        if (!isCollapsed) {
+          for (const n of g.items) {
+            body += noteRow(n);
+            if (editingId === n.id) body += editorRow(n);
+          }
+        }
+        body += '</tbody>';
+      }
     }
+    $('tbl').innerHTML = THEAD + body;
 
-    let html = '';
-    for (const n of rows) {
-      const checked = selected.has(n.id) ? ' checked' : '';
-      const rate = n.rating
-        ? '<span class="pill rate">★' + esc(n.rating) + '</span>'
-        : '<span class="pill norate">—</span>';
-      html += '<tr data-id="' + esc(n.id) + '">'
-        + '<td><input type="checkbox" class="rowcheck" data-id="' + esc(n.id) + '"' + checked + '></td>'
-        + '<td class="num">' + esc(n.id) + '</td>'
-        + '<td class="title"><span class="t">' + esc(n.title) + '</span>'
-        + '<span class="f">' + esc(n.file || '（无正文）') + '</span></td>'
-        + '<td>' + esc(n.author || '') + '</td>'
-        + '<td><span class="pill">' + esc(n.category || '未分类') + '</span></td>'
-        + '<td class="date-cell">' + esc(n.date || '') + '</td>'
-        + '<td>' + rate + '</td>'
-        + '<td class="ops"><button class="sm" data-act="edit" data-id="' + esc(n.id) + '">编辑</button>'
-        + '<button class="sm danger" data-act="del" data-id="' + esc(n.id) + '">删</button></td>'
-        + '</tr>';
-
-      if (editingId === n.id) html += editorRow(n);
+    const btn = $('toggleAllBtn');
+    const canToggle = groups.length > 0 && !searching;
+    btn.hidden = !canToggle;
+    if (canToggle) {
+      const allCollapsed = groups.every(g => collapsed.has(g.cat));
+      btn.textContent = allCollapsed ? '全部展开' : '全部收起';
     }
-    $('tbody').innerHTML = html;
     updateBulkBar();
+  }
+
+  function noteRow(n) {
+    const checked = selected.has(n.id) ? ' checked' : '';
+    const r = ratingOf(n);
+    const rate = r != null
+      ? '<span class="pill rate">★ ' + r.toFixed(1) + '</span>'
+      : '<span class="pill norate">—</span>';
+    return '<tr class="note-row" data-id="' + esc(n.id) + '">'
+      + '<td class="chk"><input type="checkbox" class="rowcheck" data-id="' + esc(n.id) + '"' + checked + ' aria-label="选择 ' + esc(n.title) + '"></td>'
+      + '<td class="num">' + esc(n.id) + '</td>'
+      + '<td class="title"><span class="t">' + esc(n.title) + '</span><span class="f">' + esc(n.file || '（无正文）') + '</span></td>'
+      + '<td class="author">' + esc(n.author || '—') + '</td>'
+      + '<td class="date-cell">' + esc(n.date || '—') + '</td>'
+      + '<td class="rt">' + rate + '</td>'
+      + '<td class="ops"><button class="sm ghost" data-act="edit" data-id="' + esc(n.id) + '">编辑</button>'
+      + '<button class="sm ghost del" data-act="del" data-id="' + esc(n.id) + '">删除</button></td>'
+      + '</tr>';
   }
 
   function editorRow(n) {
     const cats = Array.from(new Set(notes.map(x => x.category).filter(Boolean))).sort();
-    return '<tr class="editor"><td colspan="8">'
+    return '<tr class="editor"><td colspan="7"><div class="editor-box">'
       + '<div class="editor-grid">'
       + field('书名', 'e-title', n.title || '')
       + field('作者', 'e-author', n.author || '')
-      + '<div class="field"><label>分类</label><input id="e-category" list="catList" value="' + esc(n.category || '') + '">'
-      + '<datalist id="catList">' + cats.map(c => '<option value="' + esc(c) + '">').join('') + '</datalist></div>'
+      + '<div class="field"><label for="e-category">分类</label><input id="e-category" list="catList" value="' + esc(n.category || '') + '">'
+      + '<datalist id="catList">' + cats.map(c => '<option value="' + esc(c) + '"></option>').join('') + '</datalist></div>'
       + field('日期', 'e-date', n.date || '', 'date')
       + field('豆瓣评分', 'e-rating', n.rating || '', 'text', '如 8.6，留空则不显示')
       + '</div>'
       + '<div class="editor-actions">'
       + '<button class="primary sm" data-act="save" data-id="' + esc(n.id) + '">保存并提交</button>'
       + '<button class="sm ghost" data-act="cancel" data-id="' + esc(n.id) + '">取消</button>'
-      + '<span class="note">保存会直接提交到 GitHub，几秒后线上生效</span>'
-      + '</div></td></tr>';
+      + '<span class="note">正文 ' + esc(n.file || '—') + ' · 保存后约 1 分钟线上生效</span>'
+      + '</div></div></td></tr>';
   }
 
   function field(label, id, value, type, ph) {
-    return '<div class="field"><label>' + label + '</label>'
+    return '<div class="field"><label for="' + id + '">' + label + '</label>'
       + '<input id="' + id + '" type="' + (type || 'text') + '" value="' + esc(value) + '"'
       + (ph ? ' placeholder="' + esc(ph) + '"' : '') + '></div>';
   }
+
   function updateBulkBar() {
     const bar = $('bulkbar');
     if (selected.size) {
@@ -513,6 +926,7 @@ tr.editor > td { background: #FCFAF5; border-bottom: 1px solid var(--line); padd
       bar.classList.remove('show');
     }
     const all = $('checkAll');
+    if (!all) return;
     const rows = filtered();
     all.checked = rows.length > 0 && rows.every(n => selected.has(n.id));
     all.indeterminate = !all.checked && rows.some(n => selected.has(n.id));
@@ -561,8 +975,8 @@ tr.editor > td { background: #FCFAF5; border-bottom: 1px solid var(--line); padd
     try {
       await putNotes('admin: 更新《' + n.title + '》');
       editingId = null;
-      render();
       fillCategoryOptions();
+      render();
       toast('已提交');
     } catch (err) {
       Object.assign(n, before);
@@ -584,9 +998,10 @@ tr.editor > td { background: #FCFAF5; border-bottom: 1px solid var(--line); padd
     );
     notes = rest;
     selected.clear();
+    if (editingId && ids.indexOf(editingId) !== -1) editingId = null;
     await reloadNotesOnly();
-    render();
     fillCategoryOptions();
+    render();
     toast('已删除' + label + '（' + String(res.sha).slice(0, 7) + '）');
   });
 
@@ -594,10 +1009,12 @@ tr.editor > td { background: #FCFAF5; border-bottom: 1px solid var(--line); padd
     const cat = $('bulkCat').value;
     if (!cat) { toast('先选一个分类', true); return; }
     const targets = notes.filter(n => selected.has(n.id));
+    if (!targets.length) return;
     const backup = targets.map(n => ({ n: n, old: n.category }));
     targets.forEach(n => { n.category = cat; });
     try {
       await putNotes('admin: 批量把 ' + targets.length + ' 本书移到「' + cat + '」');
+      fillCategoryOptions();
       render();
       toast('已提交 ' + targets.length + ' 本');
     } catch (err) {
@@ -610,6 +1027,7 @@ tr.editor > td { background: #FCFAF5; border-bottom: 1px solid var(--line); padd
     const file = await gh('/repos/' + OWNER + '/' + REPO + '/contents/notes.json?ref=' + BRANCH);
     notesSha = file.sha;
     notes = JSON.parse(b64ToText(file.content));
+    if (!Array.isArray(notes)) throw new Error('notes.json 格式异常，预期是数组');
     notes.sort((a, b) => Number(a.id) - Number(b.id));
   }
 
@@ -618,9 +1036,11 @@ tr.editor > td { background: #FCFAF5; border-bottom: 1px solid var(--line); padd
     token = '';
     try { localStorage.removeItem(TOKEN_KEY); } catch (_) { }
     notes = []; notesSha = ''; editingId = null; selected.clear();
+    activeCat = ''; onlyMissing = false; collapsed.clear();
     $('listPanel').hidden = true;
     $('authPanel').hidden = false;
     $('tokenInput').value = '';
+    $('tbl').innerHTML = '';
     setSync('', '未连接');
     if (!quiet) toast('已断开');
   }
@@ -643,17 +1063,43 @@ tr.editor > td { background: #FCFAF5; border-bottom: 1px solid var(--line); padd
   $('logoutBtn').addEventListener('click', function () { disconnect(false); });
   $('reloadBtn').addEventListener('click', withBusy(async function () {
     await reloadNotesOnly();
-    render(); fillCategoryOptions();
+    fillCategoryOptions();
+    render();
     toast('已拉取最新');
   }));
 
   $('q').addEventListener('input', render);
-  $('catFilter').addEventListener('change', render);
+  $('clearFilters').addEventListener('click', function () {
+    $('q').value = '';
+    activeCat = '';
+    onlyMissing = false;
+    editingId = null;
+    render();
+  });
 
-  $('checkAll').addEventListener('change', function () {
-    const rows = filtered();
-    if (this.checked) rows.forEach(n => selected.add(n.id));
-    else rows.forEach(n => selected.delete(n.id));
+  $('toggleAllBtn').addEventListener('click', function () {
+    const groups = buildGroups(filtered());
+    if (!groups.length) return;
+    const allCollapsed = groups.every(g => collapsed.has(g.cat));
+    if (allCollapsed) groups.forEach(g => collapsed.delete(g.cat));
+    else groups.forEach(g => collapsed.add(g.cat));
+    render();
+  });
+
+  // 分类卡：点选筛选（再点一次取消）
+  $('catGrid').addEventListener('click', function (e) {
+    const card = e.target.closest('button[data-act="pick-cat"]');
+    if (!card) return;
+    const cat = card.getAttribute('data-cat');
+    activeCat = (activeCat === cat ? '' : cat);
+    render();
+  });
+
+  // 统计卡「缺评分」：切到只看待补评分
+  $('stats').addEventListener('click', function (e) {
+    const card = e.target.closest('#statMissing');
+    if (!card) return;
+    onlyMissing = !onlyMissing;
     render();
   });
 
@@ -666,26 +1112,40 @@ tr.editor > td { background: #FCFAF5; border-bottom: 1px solid var(--line); padd
     deleteItems(ids);
   });
 
-  // 表格事件委托：编辑 / 保存 / 取消 / 删除 / 勾选
-  $('tbody').addEventListener('click', function (e) {
+  // 表格事件委托：编辑 / 保存 / 取消 / 删除 / 分组收起 / 勾选
+  $('tbl').addEventListener('click', function (e) {
     const btn = e.target.closest('button[data-act]');
-    if (btn) {
-      const id = btn.getAttribute('data-id');
-      const act = btn.getAttribute('data-act');
-      if (act === 'edit') { editingId = (editingId === id ? null : id); render(); }
-      else if (act === 'cancel') { editingId = null; render(); }
-      else if (act === 'save') { saveItem(id); }
-      else if (act === 'del') {
-        const n = notes.find(x => x.id === id);
-        if (!n) return;
-        if (!confirm('确认删除《' + n.title + '》？\n会同时删除正文文件 ' + (n.file || '') + '，提交可在 GitHub 回滚。')) return;
-        deleteItems([id]);
-      }
-      return;
+    if (!btn) return;
+    const id = btn.getAttribute('data-id');
+    const act = btn.getAttribute('data-act');
+    if (act === 'toggle-group') {
+      const cat = btn.getAttribute('data-cat');
+      if (collapsed.has(cat)) collapsed.delete(cat); else collapsed.add(cat);
+      render();
+    } else if (act === 'edit') {
+      editingId = (editingId === id ? null : id);
+      render();
+    } else if (act === 'cancel') {
+      editingId = null;
+      render();
+    } else if (act === 'save') {
+      saveItem(id);
+    } else if (act === 'del') {
+      const n = notes.find(x => x.id === id);
+      if (!n) return;
+      if (!confirm('确认删除《' + n.title + '》？\n会同时删除正文文件 ' + (n.file || '') + '，提交可在 GitHub 回滚。')) return;
+      deleteItems([id]);
     }
   });
 
-  $('tbody').addEventListener('change', function (e) {
+  $('tbl').addEventListener('change', function (e) {
+    if (e.target.id === 'checkAll') {
+      const rows = filtered();
+      if (e.target.checked) rows.forEach(n => selected.add(n.id));
+      else rows.forEach(n => selected.delete(n.id));
+      render();
+      return;
+    }
     const cb = e.target.closest('input.rowcheck');
     if (!cb) return;
     const id = cb.getAttribute('data-id');
