@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#FFFBF5">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
-<title>📚 书阁 v8.15.10</title>
+<title>📚 书阁 v8.15.11</title>
 <link rel="icon" href="data:,">
 <!-- v8.15.5：书目在 HTML 解析阶段就开始下载，不再等 body 末尾的脚本执行到才发起，
      省掉一个 RTT（实测 notes.json 的 TTFB 约 400ms）。
@@ -15,9 +15,13 @@
      同源 fetch（mode 是 same-origin）跟 preload 的 no-cors/cors 天然对不上，
      加不加 crossorigin 都会下发两次，并打一条 "is not used because the request
      credentials mode does not match" 警告。预热一次、Promise 挂在 window 上复用，
-     请求数稳定为 1。 -->
+     请求数稳定为 1。
+     v8.15.11：URL 带上时间戳。GitHub Pages 给静态文件的是 Cache-Control: max-age=600（10 分钟强缓存），
+     后台改完书名后，浏览器 reload 也直接命中旧缓存不请求服务器 —— 看起来就是「后台改了 APP 没变」。
+     带 ?t= 换缓存键，每次都从 CDN 拿最新；notes.json 只有 15KB（gzip 后 ~3KB），代价可忽略。
+     highlights.json 体积大（71KB）且后台目前不改它，保持默认缓存不动。 -->
 <script>
-window.__notesJson = fetch('notes.json').then(function (r) {
+window.__notesJson = fetch('notes.json?t=' + Date.now()).then(function (r) {
   return r.ok ? r.text() : Promise.reject(new Error('HTTP ' + r.status));
 });
 /* 失败也不能变成未捕获拒绝，真正的报错留给 loadBuiltInNotes 去展示 */
@@ -1125,7 +1129,7 @@ html, body {
   font-size: 12.5px; font-weight: 600; letter-spacing: .3px;
   display: inline-flex; align-items: center; gap: 6px;
   cursor: pointer; transition: all var(--transition); white-space: nowrap; flex: 0 0 auto;
-  /* v8.15.10：iOS Safari 会忽略 user-scalable=no 里的缩放声明，点击仍可能先等双击判定。
+  /* v8.15.11：iOS Safari 会忽略 user-scalable=no 里的缩放声明，点击仍可能先等双击判定。
      manipulation 明确告诉浏览器这里只做「点击」，不再等第二次 tap。 */
   touch-action: manipulation;
 }
@@ -1585,7 +1589,7 @@ html, body {
       <h1>
         <span class="hero-avatar" id="brandAvatar">📚</span>
         <span class="hero-name" id="brandName">书阁</span>
-        <span class="hero-version">v8.15.10</span>
+        <span class="hero-version">v8.15.11</span>
       </h1>
       <button class="icon-btn" id="searchBtn" title="搜索笔记" aria-label="搜索笔记"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#ico-search"/></svg></button>
     </div>
@@ -1611,7 +1615,7 @@ html, body {
             <div class="hero-brand">
               <span class="hero-avatar" id="heroAvatar">📚</span>
               <span class="hero-name" id="heroName">书阁</span>
-              <span class="hero-version">v8.15.10</span>
+              <span class="hero-version">v8.15.11</span>
             </div>
             <button class="icon-btn hero-search" id="heroSearchBtn" title="搜索笔记" aria-label="搜索笔记"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#ico-search"/></svg></button>
           </div>
@@ -1749,11 +1753,11 @@ html, body {
               </li>
               <li class="profile-setting-item">
                 <span class="setting-label"><svg class="setting-ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#ico-about"/></svg>关于</span>
-                <span class="setting-value">v8.15.10</span>
+                <span class="setting-value">v8.15.11</span>
               </li>
             </ul>
             <div class="profile-about">
-              <div class="about-version">📚 书阁 v8.15.10</div>
+              <div class="about-version">📚 书阁 v8.15.11</div>
               <div class="about-desc">一款简洁优雅的读书笔记浏览与管理工具。<br>支持 HTML 笔记预览、上传管理、分类筛选、搜索历史、暗色模式等功能。</div>
             </div>
           </div>
@@ -2634,7 +2638,7 @@ html, body {
   async function loadBuiltInNotes() {
     try {
       /* v8.15.6：复用 head 里预热好的那次请求，不再自己发第二次 */
-      const resp = await (window.__notesJson || fetch('notes.json'));
+      const resp = await (window.__notesJson || fetch('notes.json?t=' + Date.now()));
       const data = JSON.parse(typeof resp === 'string' ? resp : await resp.text());
       if(!Array.isArray(data)) throw new Error('数据格式错误');
       const edits = loadEdits();
@@ -4232,7 +4236,7 @@ html, body {
     reviewRefresh.addEventListener('click', function () { runReviewRefresh(); });
   }
 
-  /* v8.15.10：修「换一批要点两下」。
+  /* v8.15.11：修「换一批要点两下」。
      旧实现有两处会静默吃掉点击：
        ① reviewRefresh.disabled = true —— disabled 期间浏览器根本不派发 click，JS 收不到，没法补救；
        ② if (reviewBusy) return —— 刚滑过卡（380ms 内）或上一次换批动画没结束（230ms 内）就丢了。
