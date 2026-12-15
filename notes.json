@@ -1,7 +1,7 @@
 [
   {
     "id": "1",
-    "title": "AI agent 发展阶段介绍-网页版",
+    "title": "AI agent 发展阶段介绍",
     "file": "notes/note1.html",
     "date": "2026-05-07",
     "category": "AI与科技",
@@ -160,7 +160,7 @@
     "date": "2026-05-24",
     "category": "数学",
     "author": "吴军",
-    "rating": 9.0
+    "rating": 9
   },
   {
     "id": "21",
@@ -363,7 +363,7 @@
     "date": "2026-10-09",
     "category": "商业与市场",
     "author": "杨飞",
-    "rating": 8.0
+    "rating": 8
   },
   {
     "id": "44",
@@ -516,7 +516,7 @@
     "date": "2026-10-29",
     "category": "政治与经济",
     "author": "罗纳德·科斯、王宁",
-    "rating": 9.0
+    "rating": 9
   },
   {
     "id": "61",
@@ -561,7 +561,7 @@
     "date": "2026-11-06",
     "category": "通识与科普",
     "author": "刘擎",
-    "rating": 9.0
+    "rating": 9
   },
   {
     "id": "66",
@@ -633,7 +633,7 @@
     "date": "2026-11-13",
     "category": "认知与心理",
     "author": "李松蔚",
-    "rating": 8.0
+    "rating": 8
   },
   {
     "id": "74",
