@@ -9,8 +9,8 @@
 <title>书阁 · 后台</title>
 <style>
 /* ===================================================================
-   书阁后台 v1.3（阶段 1 界面重做 + 分类汇总 + 正文预览
-                + 数据体检 + 上传发布流水线）
+   书阁后台 v1.4（界面重做 + 分类汇总 + 正文预览 + 数据体检
+                + 上传发布流水线 + 分类管理 + 自动提取回顾观点 + 提交 loading）
    ------------------------------------------------------------------
    视觉语言与 APP 一致：暖纸底 #FFFBF5 / 朱砂主色 #C97064 / 宋体标题。
    分类配色直接复用 APP 书卡封面色（CAT_COLORS），两端一眼同族。
@@ -29,6 +29,15 @@
    自动从 <title>/<h1> 预填书名，配一个自增 id，把「正文 + notes.json」
    合成一次提交（Git Trees API 原子提交）；同名的走「替换正文」模式，
    只改正文文件、不动 notes.json。
+
+   自动提取回顾观点（v1.4）：上传 / 替换正文时，从 HTML 里按小节标题 + 段落
+   打分挑最多 3 条观点（规则同 tools/extract-highlights.mjs），以 { id, auto: true,
+   points } 合并进 highlights.json（手工维护的非 auto 条目不覆盖），与正文
+   同一次提交；提交期间 #pubLoading 遮罩依次提示「解析正文 → 准备回顾观点 →
+   写入 GitHub」。仓库里没有 highlights.json（404）时首次自动创建。
+
+   分类管理（v1.4）：#catManageBtn 打开 #catModal，列出每个分类的本数 / 均分，
+   支持重命名（改名到新名）与合并（改成已有分类名），一次 PUT notes.json 提交。
 
    设计约束（安全）：没有 token 时不请求、不预置任何书目数据。
    页面本身是公开的（GitHub Pages 没有访问控制），所以数据只在
@@ -573,6 +582,61 @@ button.audit-item:hover:not(:disabled) { border-color: #E6C9BF; background: #FFF
 .pub-foot { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; flex-shrink: 0; padding: 14px 20px 16px; border-top: 1px solid var(--line); background: #FFFDF9; }
 .pub-foot .note { font-size: 11.5px; color: var(--ink3); }
 
+/* ---- 分类管理弹窗（改名 / 合并，写回 notes.json） ---- */
+#catModal { position: fixed; inset: 0; z-index: 85; display: flex; align-items: center; justify-content: center; padding: 24px; }
+#catModal[hidden] { display: none; }
+.cat-backdrop {
+  position: absolute; inset: 0; background: rgba(26,26,34,.4);
+  -webkit-backdrop-filter: blur(3px); backdrop-filter: blur(3px);
+  opacity: 0; transition: opacity .2s ease;
+}
+.cat-card {
+  position: relative; width: min(580px, 100%); max-height: 88vh; overflow: hidden;
+  display: flex; flex-direction: column; background: var(--card);
+  border: 1px solid var(--line); border-radius: 18px;
+  box-shadow: 0 30px 80px -30px rgba(26,26,46,.5), 0 2px 6px rgba(26,26,46,.08);
+  transform: translateY(12px) scale(.985); opacity: 0;
+  transition: transform .22s cubic-bezier(.2,.7,.2,1), opacity .2s ease;
+}
+#catModal.open .cat-backdrop { opacity: 1; }
+#catModal.open .cat-card { transform: none; opacity: 1; }
+.cat-head { display: flex; align-items: flex-start; gap: 12px; flex-shrink: 0; padding: 17px 20px 14px; border-bottom: 1px solid var(--line); }
+.cat-head .ch-main { min-width: 0; flex: 1; }
+.cat-head h3 { font-family: var(--serif); font-size: 17px; font-weight: 700; letter-spacing: .3px; }
+.cat-head .cat-sub { font-size: 12.5px; color: var(--ink2); margin-top: 4px; line-height: 1.55; }
+.cat-body { flex: 1; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; padding: 14px 20px 18px; display: flex; flex-direction: column; gap: 10px; }
+#catList { display: flex; flex-direction: column; gap: 8px; }
+.cat-row { border: 1px solid var(--line); border-radius: 12px; background: #fff; padding: 10px 12px; }
+.cat-row.editing { border-color: #E6C9BF; background: #FFFDFA; }
+.cat-row-main { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.cat-row-main .c-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--cc, #8C8C94); flex-shrink: 0; }
+.cat-row-main .c-name { font-family: var(--serif); font-weight: 700; font-size: 14.5px; overflow-wrap: anywhere; }
+.cat-row-main .c-count { font-size: 12px; color: var(--ink2); font-variant-numeric: tabular-nums; }
+.cat-row-main .grow { flex: 1; }
+.cat-row-ops { display: flex; gap: 6px; flex-shrink: 0; }
+.cat-edit { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-top: 10px; }
+.cat-edit input, .cat-edit select {
+  flex: 1; min-width: 150px; padding: 6px 9px; border: 1px solid var(--line2); border-radius: 9px;
+  background: #fff; font: inherit; font-size: 13px; color: var(--ink);
+}
+.cat-edit .hint { font-size: 11.5px; color: var(--ink3); flex-basis: 100%; line-height: 1.5; }
+.cat-err { font-size: 12px; color: var(--danger); background: var(--danger-soft); border: 1px solid #EFC9C4; border-radius: 10px; padding: 8px 11px; line-height: 1.5; }
+.cat-err[hidden] { display: none; }
+.cat-foot { font-size: 11.5px; color: var(--ink3); line-height: 1.55; margin-top: 2px; }
+.sec-head .sh-btn { margin-left: auto; }
+
+/* ---- 弹窗提交 loading 遮罩（解析正文 / 提取观点 / 写入 GitHub） ---- */
+.pub-loading {
+  position: absolute; inset: 0; z-index: 5; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 10px; padding: 24px; text-align: center;
+  background: rgba(250,245,236,.9); -webkit-backdrop-filter: blur(2px); backdrop-filter: blur(2px);
+  border-radius: inherit;
+}
+.pub-loading[hidden] { display: none; }
+.pub-loading .spinner { width: 26px; height: 26px; border-width: 3px; }
+.pub-loading .pl-title { font-family: var(--serif); font-size: 15.5px; font-weight: 700; color: var(--ink); letter-spacing: .3px; }
+.pub-loading .pl-sub { font-size: 12px; color: var(--ink2); line-height: 1.55; max-width: 340px; }
+
 @media (max-width: 860px) {
   .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
@@ -620,6 +684,10 @@ button.audit-item:hover:not(:disabled) { border-color: #E6C9BF; background: #FFF
   .pub-grid { grid-template-columns: 1fr; gap: 10px; }
   .pub-foot { padding: 12px 16px 14px; }
   .pub-foot .note { flex-basis: 100%; }
+  #catModal { padding: 0; align-items: stretch; }
+  .cat-card { width: 100%; max-height: 100%; height: 100%; border-radius: 0; border: 0; }
+  .cat-head { padding: 14px 16px 12px; }
+  .cat-body { padding: 12px 16px 18px; }
 }
 </style>
 </head>
@@ -682,6 +750,7 @@ button.audit-item:hover:not(:disabled) { border-color: #E6C9BF; background: #FFF
     <div class="sec-head">
       <h2>分类汇总</h2>
       <span class="tip" id="catTip">点一张分类卡，下面的书目只看这一类</span>
+      <button type="button" class="sm ghost sh-btn" id="catManageBtn">分类管理</button>
     </div>
     <div class="cat-grid" id="catGrid"></div>
 
@@ -764,6 +833,25 @@ button.audit-item:hover:not(:disabled) { border-color: #E6C9BF; background: #FFF
   </aside>
 </div>
 
+<!-- 分类管理弹窗：改名 / 合并（写回 notes.json） -->
+<div id="catModal" hidden role="dialog" aria-modal="true" aria-labelledby="catHeadTitle">
+  <div class="cat-backdrop" id="catBackdrop"></div>
+  <div class="cat-card">
+    <header class="cat-head">
+      <div class="ch-main">
+        <h3 id="catHeadTitle">分类管理</h3>
+        <p class="cat-sub" id="catSub"></p>
+      </div>
+      <button type="button" class="sm ghost vh-close" id="catClose" aria-label="关闭分类管理">✕</button>
+    </header>
+    <div class="cat-body" id="catBody">
+      <div class="cat-err" id="catErr" hidden></div>
+      <div id="catList"></div>
+      <p class="cat-foot">分类来自书目本身：改名会把该分类下所有书的 category 一起改掉，填一个已存在的分类名即为合并；想新增分类，在上传弹窗或任意书目的编辑框里填入新分类名即可。</p>
+    </div>
+  </div>
+</div>
+
 <!-- 上传 / 替换正文弹窗：一次提交写入 GitHub -->
 <div id="pubModal" hidden role="dialog" aria-modal="true" aria-labelledby="pubHeadTitle">
   <div class="pub-backdrop" id="pubBackdrop"></div>
@@ -820,6 +908,13 @@ button.audit-item:hover:not(:disabled) { border-color: #E6C9BF; background: #FFF
       <button type="button" class="ghost" id="pubCancel">取消</button>
       <span class="note">将作为一个提交写入 GitHub，约 1 分钟后线上生效</span>
     </footer>
+
+    <!-- 提交中遮罩：解析正文 → 提取回顾观点 → 写入 GitHub -->
+    <div class="pub-loading" id="pubLoading" hidden role="status" aria-live="polite">
+      <span class="spinner" aria-hidden="true"></span>
+      <div class="pl-title" id="pubLoadingTitle">正在解析正文…</div>
+      <div class="pl-sub" id="pubLoadingSub"></div>
+    </div>
   </div>
 </div>
 
@@ -888,6 +983,11 @@ button.audit-item:hover:not(:disabled) { border-color: #E6C9BF; background: #FFF
   let pubFocus = null;     // 打开弹窗前的焦点
   let pubTimer = null;     // 关闭弹窗的隐藏定时器（重开时要清掉）
   let pubToken = 0;        // 打开动画令牌（关闭后作废排队中的 rAF）
+  /* v1.4 分类管理 */
+  let catEdit = null;      // { mode: 'rename' | 'merge', cat }
+  let catFocus = null;     // 打开分类管理前的焦点
+  let catTimer = null;     // 关闭弹窗的隐藏定时器
+  let catToken = 0;        // 打开动画令牌
 
   const $ = (id) => document.getElementById(id);
 
@@ -1102,6 +1202,142 @@ button.audit-item:hover:not(:disabled) { border-color: #E6C9BF; background: #FFF
       cats.map(c => '<option value="' + esc(c) + '">' + esc(c) + '</option>').join('');
     b.value = keep;
   }
+
+  /* ---------------- 分类管理：改名 / 合并（写回 notes.json） ---------------- */
+  function catDisplayOf(n) { return String((n && n.category) == null ? '' : (n.category || '')).trim() || '未分类'; }
+  function catErr(msg) {
+    const b = $('catErr');
+    if (!msg) { b.hidden = true; b.textContent = ''; return; }
+    b.textContent = msg;
+    b.hidden = false;
+  }
+
+  function renderCatModal() {
+    const groups = buildGroups(notes);
+    const list = $('catList');
+    if (!list) return;
+    $('catSub').textContent = '共 ' + groups.length + ' 个分类 · ' + notes.length + ' 本书。改名会把这一类下的书全部改掉；填一个已存在的分类名即合并。';
+    if (!groups.length) {
+      list.innerHTML = '<div class="cat-foot">仓库里还没有分类。</div>';
+      return;
+    }
+    list.innerHTML = groups.map(function (g) {
+      const cat = g.cat;
+      const editing = catEdit && catEdit.cat === cat;
+      const others = groups.map(function (x) { return x.cat; }).filter(function (c) { return c !== cat; });
+      let ops = '';
+      let form = '';
+      if (editing && catEdit.mode === 'rename') {
+        form = '<div class="cat-edit">'
+          + '<input type="text" id="catRenameInput" value="' + esc(cat === '未分类' ? '' : cat) + '" placeholder="新的分类名，如：认知与心理" aria-label="新的分类名">'
+          + '<button type="button" class="sm primary" data-cact="rename-save" data-cat="' + esc(cat) + '">保存</button>'
+          + '<button type="button" class="sm ghost" data-cact="cancel">取消</button>'
+          + '<span class="hint">把「' + esc(cat) + '」下的 ' + g.count + ' 本书改为新分类；若新名已存在则合并到它。</span>'
+          + '</div>';
+      } else if (editing && catEdit.mode === 'merge') {
+        form = '<div class="cat-edit">'
+          + '<select id="catMergeSelect" aria-label="目标分类">'
+          + others.map(function (c) { return '<option value="' + esc(c) + '">' + esc(c) + '</option>'; }).join('')
+          + '</select>'
+          + '<button type="button" class="sm primary" data-cact="merge-save" data-cat="' + esc(cat) + '">合并</button>'
+          + '<button type="button" class="sm ghost" data-cact="cancel">取消</button>'
+          + '<span class="hint">把「' + esc(cat) + '」下的 ' + g.count + ' 本书全部并入所选分类，原分类名将消失。</span>'
+          + '</div>';
+      } else {
+        ops = '<span class="cat-row-ops">'
+          + '<button type="button" class="sm ghost" data-cact="rename" data-cat="' + esc(cat) + '">重命名</button>'
+          + (others.length ? '<button type="button" class="sm ghost" data-cact="merge" data-cat="' + esc(cat) + '">合并到…</button>' : '')
+          + '</span>';
+      }
+      return '<div class="cat-row' + (editing ? ' editing' : '') + '" data-cat="' + esc(cat) + '">'
+        + '<div class="cat-row-main">'
+        + '<span class="c-dot" style="background:' + g.color + '"></span>'
+        + '<span class="c-name">' + esc(cat) + '</span>'
+        + '<span class="c-count">' + g.count + ' 本' + (g.avg != null ? ' · 均分 ★' + g.avg.toFixed(2) : '') + '</span>'
+        + '<span class="grow"></span>' + ops
+        + '</div>' + form + '</div>';
+    }).join('');
+  }
+
+  function clearCatTimer() {
+    if (catTimer) { clearTimeout(catTimer); catTimer = null; }
+  }
+
+  function openCatManage() {
+    if (busy) return;
+    catEdit = null;
+    catErr('');
+    renderCatModal();
+    const box = $('catModal');
+    const wasHidden = box.hidden;
+    clearCatTimer();
+    catToken++;
+    if (wasHidden) catFocus = document.activeElement;
+    box.hidden = false;
+    document.body.style.overflow = 'hidden';
+    if (wasHidden) {
+      const tk = catToken;
+      requestAnimationFrame(function () { if (tk === catToken && !box.hidden) box.classList.add('open'); });
+    } else {
+      box.classList.add('open');
+    }
+    $('catClose').focus({ preventScroll: true });
+  }
+
+  function closeCat() {
+    const box = $('catModal');
+    if (box.hidden && !box.classList.contains('open')) return;
+    if (busy) { toast('正在提交，请稍候'); return; }
+    catToken++;
+    catEdit = null;
+    catErr('');
+    box.classList.remove('open');
+    document.body.style.overflow = '';
+    clearCatTimer();
+    catTimer = setTimeout(function () {
+      catTimer = null;
+      if (!box.classList.contains('open')) box.hidden = true;
+    }, 240);
+    const f = catFocus;
+    catFocus = null;
+    if (f && document.contains(f)) {
+      try { f.focus({ preventScroll: true }); } catch (_) { /* 忽略 */ }
+    }
+  }
+
+  const moveCategory = withBusy(async function (from, to) {
+    from = String(from == null ? '' : from).trim() || '未分类';
+    to = String(to == null ? '' : to).trim();
+    if (!to) { catErr('新分类名不能为空'); return false; }
+    if (to === from) { catErr('分类名没有变化'); return false; }
+    const targets = notes.filter(function (n) { return catDisplayOf(n) === from; });
+    if (!targets.length) { catErr('这个分类下已经没有书目'); renderCatModal(); return false; }
+    const existed = notes.some(function (n) { return catDisplayOf(n) === to; });
+    const backup = targets.map(function (n) { return { n: n, old: n.category }; });
+    targets.forEach(function (n) { n.category = to; });
+    try {
+      const msg = existed
+        ? 'admin: 合并分类「' + from + '」→「' + to + '」（' + targets.length + ' 本）'
+        : 'admin: 分类改名「' + from + '」→「' + to + '」（' + targets.length + ' 本）';
+      await putNotes(msg);
+      if (activeCat === from) activeCat = to;
+      if (collapsed.has(from)) { collapsed.delete(from); if (!existed) collapsed.add(to); }
+      catEdit = null;
+      catErr('');
+      fillCategoryOptions();
+      fillPubCats();
+      render();
+      renderCatModal();
+      toast(existed ? '已把 ' + targets.length + ' 本并入「' + to + '」' : '已把 ' + targets.length + ' 本改到「' + to + '」');
+      return true;
+    } catch (err) {
+      backup.forEach(function (b) { b.n.category = b.old; });
+      render();
+      renderCatModal();
+      catErr('提交失败：' + (err && err.message ? err.message : err));
+      throw err;
+    }
+  });
 
   /* ---------------- 筛选 ---------------- */
   function filtered() {
@@ -1735,6 +1971,134 @@ button.audit-item:hover:not(:disabled) { border-color: #E6C9BF; background: #FFF
   /* ---------------- 上传 / 替换正文 ---------------- */
   const PUB_MAX_BYTES = 5 * 1024 * 1024;
 
+  /* ---------------- 回顾观点自动提取（与 tools/extract-highlights.mjs 同规则） ----------------
+     上传 / 替换正文时从 HTML 里挑最多 3 条「小节标题 + 最有信息量的一段」，
+     写进 highlights.json（auto: true），APP 的「今日回顾」立刻有素材。 */
+  const HL_WANT = 3;
+  const HL_CHARS_MIN = 18;
+  const HL_CHARS_MAX = 200;
+  const HL_ENT = { nbsp: ' ', amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", hellip: '…', mdash: '—', rsquo: '’', lsquo: '‘', ldquo: '“', rdquo: '”' };
+  const HL_META_TITLE = /导航|图谱|速查|速览|总览|全书地图|核心问题|怎么读|读法|留给读者|延伸|局限|时效|记忆钩子|金句|目录|索引|附录|致谢|参考文献/;
+  const HL_META_PARA = /^(说明|注|提示|下面这|上面这|下图|上图|如图|见下|这张|本表|表中|读图|看图|数据来源|参见)|[│├└]|https?:|={3,}|^第\s*\d+\s*[章节]/;
+
+  function hlClean(s) {
+    return String(s)
+      .replace(/<br\s*\/?>/gi, ' ')
+      .replace(/<[^>]+>/g, '')
+      .replace(/&([a-z]+);/gi, function (m, k) { const v = HL_ENT[k.toLowerCase()]; return v != null ? v : ' '; })
+      .replace(/&#(\d+);/g, function (m, n) { return String.fromCharCode(+n); })
+      .replace(/[\u3000\u00a0\s]+/g, ' ')
+      .replace(/\s+(?=[，。：；、！？）」』】])/g, '')
+      .replace(/(?<=[。！？；])\s+(?=[\u4e00-\u9fff（「『【])/g, '')
+      .replace(/(?<=[（「『【])\s+/g, '')
+      .trim();
+  }
+
+  function hlCleanTitle(t) {
+    return String(t || '').replace(/^[\s]*0?\d{1,2}(?=[\u4e00-\u9fff])/, '').trim();
+  }
+
+  function hlScore(text, inMetaSection) {
+    let sc = 0;
+    const len = text.length;
+    if (len >= 40 && len <= 110) sc += 4;
+    else if (len >= 18 && len <= HL_CHARS_MAX) sc += 2;
+    else sc -= 4;
+    if (/不是|而是|本质|关键|真正|因为|所以|意味着|区别|核心|往往|反而|恰恰|这才|并非/.test(text)) sc += 3;
+    if (/^(这一?章|这一?部分|这一?节|这本书|本书|第[一二三四五六七八九十百\d]+[章部节讲])/.test(text)) sc -= 2;
+    if (/^\d|^[（(]\d/.test(text)) sc -= 2;
+    if (/(我|咱|笔者)(们)?[的]?/.test(text)) sc -= 2;
+    if (/[A-Za-z]{8,}/.test(text)) sc -= 1;
+    if (inMetaSection) sc -= 3;
+    return sc;
+  }
+
+  /* 返回 [{ title, text }, ...]（最多 3 条）；解析失败不抛，返回 [] */
+  function extractReviewPoints(htmlText) {
+    try {
+      let html = String(htmlText == null ? '' : htmlText);
+      html = html.replace(/<style[\s\S]*?<\/style>/gi, '').replace(/<script[\s\S]*?<\/script>/gi, '');
+      const body = html.split(/<body[^>]*>/i).pop() || html;
+      const re = /<(h2|h3|h4|p|blockquote)\b[^>]*>([\s\S]*?)<\/\1>/gi;
+      let m, h2 = '', h3 = '';
+      const cands = [];
+      while ((m = re.exec(body))) {
+        const tag = m[1].toLowerCase();
+        const raw = m[2];
+        const txt = hlClean(raw);
+        if (!txt) continue;
+        if (tag === 'h2') { h2 = txt; h3 = ''; continue; }
+        if (tag === 'h3' || tag === 'h4') { h3 = txt; continue; }
+        if (/<(img|svg|figure|table)\b/i.test(raw)) continue;
+        if (txt.length < HL_CHARS_MIN || txt.length > HL_CHARS_MAX) continue;
+        if (HL_META_PARA.test(txt)) continue;
+        if (/[|｜]/.test(txt)) continue;
+        const title = hlCleanTitle(h3 || h2);
+        if (!title) continue;
+        const meta = HL_META_TITLE.test(h2) || HL_META_TITLE.test(h3);
+        cands.push({ title: title, text: txt, section: h2 || title, meta: meta, score: hlScore(txt, meta) });
+      }
+      cands.sort(function (a, b) { return b.score - a.score; });
+      const out = [], usedTitle = new Set(), secCount = new Map();
+      const passes = [
+        { min: 3, perSec: 1, allowMeta: false },
+        { min: 2, perSec: 1, allowMeta: true },
+        { min: 1, perSec: 2, allowMeta: true }
+      ];
+      for (const pass of passes) {
+        for (const c of cands) {
+          if (out.length >= HL_WANT) break;
+          if (c.score < pass.min) continue;
+          if (c.meta && !pass.allowMeta) continue;
+          if (usedTitle.has(c.title)) continue;
+          if ((secCount.get(c.section) || 0) >= pass.perSec) continue;
+          usedTitle.add(c.title);
+          secCount.set(c.section, (secCount.get(c.section) || 0) + 1);
+          out.push({ title: c.title, text: c.text });
+        }
+      }
+      return out;
+    } catch (_) {
+      return [];
+    }
+  }
+
+  /* ---------------- 回顾观点：读 / 合并 highlights.json ---------------- */
+  async function loadHighlightsForWrite() {
+    try {
+      const file = await gh('/repos/' + OWNER + '/' + REPO + '/contents/highlights.json?ref=' + BRANCH);
+      const raw = b64ToText(file.content).trim();
+      const list = raw ? JSON.parse(raw) : [];
+      if (!Array.isArray(list)) throw new Error('highlights.json 格式异常，预期是数组');
+      return list;
+    } catch (err) {
+      if (err && err.status === 404) return [];   // 文件还不存在：首次创建
+      throw err;
+    }
+  }
+  function hlText(list) { return JSON.stringify(list, null, 1) + '\n'; }
+  function hlEntry(list, id) {
+    for (const h of list) { if (h && String(h.id) === String(id)) return h; }
+    return null;
+  }
+  /* 人工维护的观点（非 auto 且有点）不自动覆盖 */
+  function hlIsManual(entry) { return !!(entry && !entry.auto && Array.isArray(entry.points) && entry.points.length); }
+  function hlMergeAuto(list, id, points) {
+    const next = list.filter(function (h) { return !h || String(h.id) !== String(id); });
+    next.push({ id: String(id), auto: true, points: points });
+    next.sort(function (a, b) { return Number(a.id) - Number(b.id); });
+    return next;
+  }
+
+  /* ---------------- 上传 loading 状态 ---------------- */
+  function setPubLoading(title, sub) {
+    $('pubLoadingTitle').textContent = title || '正在处理…';
+    $('pubLoadingSub').textContent = sub || '';
+    $('pubLoading').hidden = false;
+  }
+  function hidePubLoading() { $('pubLoading').hidden = true; }
+  function yieldUi() { return new Promise(function (resolve) { setTimeout(resolve, 40); }); }
+
   function decodeEntities(s) {
     return String(s == null ? '' : s)
       .replace(/&lt;/g, '<').replace(/&gt;/g, '>')
@@ -1905,6 +2269,7 @@ button.audit-item:hover:not(:disabled) { border-color: #E6C9BF; background: #FFF
     const box = $('pubModal');
     if (box.hidden && !box.classList.contains('open')) return;
     if (pubBusy && !force) return;   // 提交中不允许关闭
+    hidePubLoading();
     pubToken++;                      // 作废排队中的打开 rAF
     box.classList.remove('open');
     document.body.style.overflow = '';
@@ -1922,6 +2287,7 @@ button.audit-item:hover:not(:disabled) { border-color: #E6C9BF; background: #FFF
 
   function openPublish() {
     if (busy) return;
+    if (!$('catModal').hidden) closeCat();
     $('pubTitle').value = '';
     $('pubAuthor').value = '未知作者';
     $('pubCategory').value = activeCat || '';
@@ -1954,6 +2320,7 @@ button.audit-item:hover:not(:disabled) { border-color: #E6C9BF; background: #FFF
       showPubErr('文件太大（' + kb + ' KB），上限 5MB');
       return;
     }
+    $('pubDropHint').textContent = '正在读取并解析文件…';
     let text = '';
     try {
       text = await file.text();
@@ -1991,13 +2358,14 @@ button.audit-item:hover:not(:disabled) { border-color: #E6C9BF; background: #FFF
   function unlockPub(done) {
     busy = false;
     pubBusy = false;
+    hidePubLoading();
     setPubLocked(false);
     if (done) return;                // 成功后弹窗已关，不必再刷按钮状态
     if (pubMode === 'publish') checkPubDup();
     else $('pubSubmit').disabled = false;
   }
 
-  /* 发布：新增正文 + 改 notes.json，一次提交（原子） */
+  /* 发布：新增正文 + 改 notes.json + 自动提取的回顾观点，一次提交（原子） */
   async function doPublish() {
     const title = $('pubTitle').value.trim();
     const author = $('pubAuthor').value.trim() || '未知作者';
@@ -2028,6 +2396,8 @@ button.audit-item:hover:not(:disabled) { border-color: #E6C9BF; background: #FFF
     /* 目录清单没读到过：提交前补拉一次。否则新 id 可能撞上仓库里未被引用的
        孤儿正文（如 notes/note78.html），一提交就把别人还没收录的正文覆盖掉。 */
     if (!filesKnown) {
+      setPubLoading('正在确认仓库文件清单…', '确认新编号不会覆盖已有正文');
+      await yieldUi();
       await loadRepoFiles();
       if (filesKnown) updatePubInfo();     // 拿到清单后信息行可能是另一个 id
     }
@@ -2044,10 +2414,36 @@ button.audit-item:hover:not(:disabled) { border-color: #E6C9BF; background: #FFF
     if (rating) entry.rating = rating;
     const nextNotes = notes.concat([entry]).sort(function (a, b) { return Number(a.id) - Number(b.id); });
 
-    const res = await commitFiles('admin: 发布' + quoteTitle(title), [
+    /* 解析正文 → 自动提取「今日回顾」观点；成功则与正文 / notes.json 同一次提交 */
+    setPubLoading('正在解析正文…', '正在从正文里提取可上「今日回顾」的观点');
+    await yieldUi();
+    let points = [];
+    try { points = extractReviewPoints(pubFileObj.text); } catch (_) { points = []; }
+
+    let hlNext = null, hlErr = null;
+    if (points.length) {
+      setPubLoading('正在准备回顾观点…', '将 ' + points.length + ' 条观点合并进 highlights.json');
+      await yieldUi();
+      try {
+        const hl = await loadHighlightsForWrite();
+        const old = hlEntry(hl, id);
+        if (!hlIsManual(old)) {
+          const next = hlMergeAuto(hl, id, points);
+          if (hlText(next) !== hlText(hl)) hlNext = hlText(next);
+        }
+      } catch (err) {
+        hlErr = err;
+      }
+    }
+
+    setPubLoading('正在写入 GitHub…', '一次提交正文' + (hlNext ? '、书目与回顾观点' : '与书目'));
+    await yieldUi();
+    const filesToCommit = [
       { path: path, text: pubFileObj.text },
       { path: 'notes.json', text: JSON.stringify(nextNotes, null, 2) + '\n' }
-    ]);
+    ];
+    if (hlNext) filesToCommit.push({ path: 'highlights.json', text: hlNext });
+    const res = await commitFiles('admin: 发布' + quoteTitle(title), filesToCommit);
 
     let refreshErr = null;
     try {
@@ -2061,16 +2457,20 @@ button.audit-item:hover:not(:disabled) { border-color: #E6C9BF; background: #FFF
     editingId = null;
     selected.clear();
     fillCategoryOptions();
+    fillPubCats();
     render();
     closePub(true);
     setSync('ok', '已同步 · ' + notes.length + ' 本');
     const sha7 = String((res && res.sha) || '').slice(0, 7);
+    let hlNote = '';
+    if (hlErr) hlNote = ' · 回顾观点未写入';
+    else if (points.length && hlNext) hlNote = ' · 已提取 ' + points.length + ' 条回顾观点';
     if (refreshErr) toast('已提交，但列表刷新失败，请点「刷新」', true);
-    else toast('已发布' + quoteTitle(title) + (sha7 ? '（' + sha7 + '）' : ''));
+    else toast('已发布' + quoteTitle(title) + (sha7 ? '（' + sha7 + '）' : '') + hlNote);
     return true;
   }
 
-  /* 替换正文：只改正文文件，不动 notes.json */
+  /* 替换正文：改正文文件，同步自动提取的回顾观点；不动 notes.json 书目信息 */
   async function doReplace() {
     const n = noteById(pubTargetId);
     if (!n) { showPubErr('找不到要替换的书目'); toast('找不到要替换的书目', true); return false; }
@@ -2082,9 +2482,35 @@ button.audit-item:hover:not(:disabled) { border-color: #E6C9BF; background: #FFF
     if (!pubFileObj) { showPubErr('先选择要上传的 HTML 文件'); toast('先选择要上传的 HTML 文件', true); return false; }
     clearPubErr();
 
-    const res = await commitFiles('admin: 替换' + quoteTitle(n.title) + '的正文', [
-      { path: n.file, text: pubFileObj.text }
-    ]);
+    setPubLoading('正在解析新正文…', '正在重新提取「今日回顾」观点');
+    await yieldUi();
+    let points = [];
+    try { points = extractReviewPoints(pubFileObj.text); } catch (_) { points = []; }
+
+    let hlNext = null, hlErr = null, hlKeptManual = false;
+    setPubLoading('正在准备回顾观点…', '同步 highlights.json 里这条书目的自动观点');
+    await yieldUi();
+    try {
+      const hl = await loadHighlightsForWrite();
+      const old = hlEntry(hl, n.id);
+      if (hlIsManual(old)) {
+        hlKeptManual = true;                   // 手写观点保留，不自动覆盖
+      } else {
+        let next = hl;
+        if (points.length) next = hlMergeAuto(hl, n.id, points);
+        else if (old) next = hl.filter(function (h) { return !h || String(h.id) !== String(n.id); });
+        const nextText = hlText(next);
+        if (nextText !== hlText(hl)) hlNext = nextText;
+      }
+    } catch (err) {
+      hlErr = err;
+    }
+
+    setPubLoading('正在写入 GitHub…', '一次提交新正文' + (hlNext ? '与回顾观点' : ''));
+    await yieldUi();
+    const filesToCommit = [{ path: n.file, text: pubFileObj.text }];
+    if (hlNext) filesToCommit.push({ path: 'highlights.json', text: hlNext });
+    const res = await commitFiles('admin: 替换' + quoteTitle(n.title) + '的正文', filesToCommit);
 
     let refreshErr = null;
     try {
@@ -2100,8 +2526,12 @@ button.audit-item:hover:not(:disabled) { border-color: #E6C9BF; background: #FFF
     closePub(true);
     setSync('ok', '已同步 · ' + notes.length + ' 本');
     const sha7 = String((res && res.sha) || '').slice(0, 7);
+    let hlNote = '';
+    if (hlErr) hlNote = ' · 回顾观点未写入';
+    else if (hlKeptManual) hlNote = ' · 手写回顾观点已保留';
+    else if (points.length && hlNext) hlNote = ' · 已更新 ' + points.length + ' 条回顾观点';
     if (refreshErr) toast('已提交，但列表刷新失败，请点「刷新」', true);
-    else toast('已替换' + quoteTitle(n.title) + '正文' + (sha7 ? '（' + sha7 + '）' : ''));
+    else toast('已替换' + quoteTitle(n.title) + '正文' + (sha7 ? '（' + sha7 + '）' : '') + hlNote);
     return true;
   }
 
@@ -2110,7 +2540,7 @@ button.audit-item:hover:not(:disabled) { border-color: #E6C9BF; background: #FFF
     busy = true;
     pubBusy = true;
     setPubLocked(true);
-    setSync('busy', '提交中…');
+    setSync('busy', '解析并提交中…');
     const task = pubMode === 'replace' ? doReplace() : doPublish();
     Promise.resolve(task).then(function (done) {
       unlockPub(done === true);
@@ -2146,8 +2576,22 @@ button.audit-item:hover:not(:disabled) { border-color: #E6C9BF; background: #FFF
     pubBusy = false;
     pubMode = 'publish';
     pubTargetId = null;
+    hidePubLoading();
+    $('pubLoadingTitle').textContent = '';
+    $('pubLoadingSub').textContent = '';
     setPubLocked(false);
     resetPubState();
+    /* 分类管理弹窗也一并收掉并清空明细 */
+    const cm = $('catModal');
+    catToken++;
+    clearCatTimer();
+    cm.classList.remove('open');
+    cm.hidden = true;
+    catFocus = null;
+    catEdit = null;
+    catErr('');
+    $('catList').innerHTML = '';
+    $('catSub').textContent = '';
     $('pubDup').hidden = true;
     $('pubDup').innerHTML = '';
     $('pubInfo').innerHTML = '';
@@ -2281,6 +2725,11 @@ button.audit-item:hover:not(:disabled) { border-color: #E6C9BF; background: #FFF
       closePub();
       return;
     }
+    if (!$('catModal').hidden) {
+      e.preventDefault();
+      closeCat();
+      return;
+    }
     if (!$('auditDrawer').hidden) {
       e.preventDefault();
       closeAudit();
@@ -2300,6 +2749,56 @@ button.audit-item:hover:not(:disabled) { border-color: #E6C9BF; background: #FFF
     const item = e.target.closest('button.audit-item[data-act="audit-jump"]');
     if (!item) return;
     auditJump(item.getAttribute('data-kind'), item.getAttribute('data-id'));
+  });
+
+  /* ---------------- 分类管理弹窗 ---------------- */
+  $('catManageBtn').addEventListener('click', openCatManage);
+  $('catClose').addEventListener('click', function () { closeCat(); });
+  $('catBackdrop').addEventListener('click', function () { closeCat(); });
+  $('catList').addEventListener('click', function (e) {
+    const btn = e.target.closest('button[data-cact]');
+    if (!btn) return;
+    const act = btn.getAttribute('data-cact');
+    const cat = btn.getAttribute('data-cat');
+    if (act === 'rename') {
+      if (busy) return;
+      catEdit = { mode: 'rename', cat: cat };
+      catErr('');
+      renderCatModal();
+      const inp = $('catRenameInput');
+      if (inp) {
+        inp.focus();
+        try { inp.select(); } catch (_) { /* 忽略 */ }
+      }
+    } else if (act === 'merge') {
+      if (busy) return;
+      catEdit = { mode: 'merge', cat: cat };
+      catErr('');
+      renderCatModal();
+    } else if (act === 'cancel') {
+      if (busy) return;
+      catEdit = null;
+      catErr('');
+      renderCatModal();
+    } else if (act === 'rename-save') {
+      const inp = $('catRenameInput');
+      const to = inp ? inp.value.trim() : '';
+      if (!to) { catErr('新分类名不能为空'); return; }
+      moveCategory(cat, to);
+    } else if (act === 'merge-save') {
+      const sel = $('catMergeSelect');
+      const to = sel ? sel.value : '';
+      if (!to) { catErr('先选一个目标分类'); return; }
+      moveCategory(cat, to);
+    }
+  });
+  $('catList').addEventListener('keydown', function (e) {
+    if (e.key !== 'Enter') return;
+    if (e.target && e.target.id === 'catRenameInput') {
+      e.preventDefault();
+      const b = document.querySelector('#catList button[data-cact="rename-save"]');
+      if (b) b.click();
+    }
   });
 
   /* ---------------- 上传 / 替换正文弹窗 ---------------- */

@@ -30,6 +30,8 @@
  *   ㉕ BUG-5 回归：断开后 DOM 全清（可见文本无分类/书名/正文残留）
  *   ㉖ BUG-6 回归：带 token 冷启动失败 → 授权面板可见、可重新连接
  *   ㉗ BUG-7 回归：提交中点「断开」被拦下（busy 保护），数据不丢
+ *   ㉘ 分类管理：改名 / 合并 / 校验 / 取消 / Esc / 断开清理
+ *   ㉙ 上传自动提取回顾观点 + loading 状态 + 手写观点保护 + 首次创建 highlights.json
  *
  * mock 升级为「虚拟仓库」：一份 files: Map<path, text>，blob / tree / commit 走
  * Git Data API 时把 tree entries 真正落到虚拟仓库，notes.json 与 notes/ 目录清单
@@ -234,6 +236,14 @@ function makeMock(setup) {
   for (const f of (setup.extraFiles || [])) {
     state.files.set('notes/' + f, '<!doctype html><html><head><meta charset="utf-8"><title>mock orphan ' + f + '</title></head><body><h1>orphan</h1></body></html>');
   }
+  /* highlights.json：默认空数组（后台发布 / 替换时会读它来合并自动观点）；
+     setup.highlights === null 表示仓库里还没有这个文件（GET 返回 404，测首次创建） */
+  if (setup.highlights === undefined) state.files.set('highlights.json', '[]\n');
+  else if (setup.highlights !== null) {
+    state.files.set('highlights.json', typeof setup.highlights === 'string'
+      ? setup.highlights
+      : JSON.stringify(setup.highlights, null, 1) + '\n');
+  }
 
   /** notes/ 目录下的文件名（从虚拟仓库派生） */
   const repoFiles = () => Array.from(state.files.keys())
@@ -264,6 +274,16 @@ function makeMock(setup) {
         sha: state.sha,
         encoding: 'base64',
         content: Buffer.from(state.files.get('notes.json') || '[]', 'utf8').toString('base64')
+      });
+    }
+    /* highlights.json：上传时自动提取的回顾观点写回这里 */
+    if (p === REPO + '/contents/highlights.json' && method === 'GET') {
+      if (!state.files.has('highlights.json')) return json({ message: 'Not Found' }, 404);
+      return json({
+        name: 'highlights.json',
+        sha: 'sha_hl_1',
+        encoding: 'base64',
+        content: Buffer.from(state.files.get('highlights.json'), 'utf8').toString('base64')
       });
     }
     /* notes/ 目录清单（后台「数据体检」用）：从虚拟仓库派生 */
@@ -743,7 +763,7 @@ async function main() {
   /* ---------- ⑤ 分类卡筛选 ---------- */
   const targetCat = exp.cats[2] || exp.firstCat; // 政治与经济
   const targetCount = exp.groups.get(targetCat).count;
-  await page.click(`#catGrid .cat-card[data-cat="${targetCat}"]`);
+  await clickIn(page, `#catGrid .cat-card[data-cat="${targetCat}"]`);
   await sleep(120);
   s = await snapshot(page);
   ok(`⑤ 点分类卡「${targetCat}」→ 只剩 ${targetCount} 行`, s.noteRows === targetCount, String(s.noteRows));
@@ -752,7 +772,7 @@ async function main() {
   ok('⑤ 「清除筛选」出现', s.clearHidden === false);
   await page.screenshot({ path: path.join(SHOTS, 'admin-filtered.png') });
   ok('⑤ 分组列表只剩该分类组', s.groups.length === 1 && s.groups[0].cat === targetCat, s.groups.map(g => g.cat).join(','));
-  await page.click(`#catGrid .cat-card[data-cat="${targetCat}"]`);
+  await clickIn(page, `#catGrid .cat-card[data-cat="${targetCat}"]`);
   await sleep(120);
   s = await snapshot(page);
   ok('⑤ 再点同一张卡取消筛选 → 回到 76 行', s.noteRows === exp.total, String(s.noteRows));
@@ -1990,6 +2010,447 @@ async function main() {
       JSON.stringify(afterB7) + ' repo=' + repoNote1.title);
     mockB7.state.delayMs = 0;
     await pageB7.close();
+  }
+
+  /* ---------- ㉘ 分类管理（改名 / 合并） ---------- */
+  {
+    const mockC = makeMock();
+    const pC = await openPage(browser, mockC);
+    const pageC = pC.page;
+    await pageC.goto(BASE, { waitUntil: 'domcontentloaded' });
+    await sleep(200);
+    ok('㉘ 独立页连接成功', (await connect(pageC)) === true);
+
+    /* 选一个数量最多的已知分类（排除「未分类」）做改名样本 */
+    const catPickPair = Array.from(exp.groups.entries())
+      .filter(([c]) => c !== '未分类' && c !== '其他')
+      .sort((a, b) => b[1].count - a[1].count)[0];
+    const catPick = catPickPair[0];
+    const catPickN = catPickPair[1].count;
+    const NEWCAT = '回归新分类甲';
+    ok('㉘ 取样本分类「' + catPick + '」共 ' + catPickN + ' 本', catPickN >= 2 && !exp.groups.has(NEWCAT), catPick);
+
+    await clickIn(pageC, '#catManageBtn');
+    await sleep(340);
+    let cm = await pageC.evaluate(() => {
+      const m = document.getElementById('catModal');
+      return {
+        hidden: m.hidden,
+        open: m.classList.contains('open'),
+        overflow: document.body.style.overflow,
+        role: m.querySelector('.cat-card') ? m.getAttribute('role') : '',
+        ariaModal: m.getAttribute('aria-modal'),
+        rows: document.querySelectorAll('#catList .cat-row').length,
+        sub: document.getElementById('catSub').textContent,
+        activeId: document.activeElement && document.activeElement.id
+      };
+    });
+    ok('㉘ 点「分类管理」→ 弹窗打开、锁滚动、role=dialog/aria-modal、焦点到关闭按钮',
+      cm.hidden === false && cm.open === true && cm.overflow === 'hidden' && cm.role === 'dialog' && cm.ariaModal === 'true' && cm.activeId === 'catClose',
+      JSON.stringify(cm));
+    ok('㉘ 分类行数 = 分类数 ' + exp.cats.length + '，副标题带分类数/本数',
+      cm.rows === exp.cats.length && cm.sub.includes(exp.cats.length + ' 个分类') && cm.sub.includes(exp.total + ' 本书'), cm.sub);
+    await pageC.screenshot({ path: path.join(SHOTS, 'admin-v14-cat-modal.png') });
+
+    const pickRow = await pageC.evaluate((cat) => {
+      const row = Array.from(document.querySelectorAll('#catList .cat-row')).find(r => r.getAttribute('data-cat') === cat);
+      return row ? { text: row.textContent, hasRename: !!row.querySelector('button[data-cact="rename"]'), hasMerge: !!row.querySelector('button[data-cact="merge"]') } : null;
+    }, catPick);
+    ok('㉘ 样本行显示分类名 / 本数，带「重命名」「合并到…」按钮',
+      !!pickRow && pickRow.text.includes(catPick) && pickRow.text.includes(catPickN + ' 本') && pickRow.hasRename && pickRow.hasMerge,
+      JSON.stringify(pickRow));
+
+    // 空名校验：不提交
+    const puts0 = mockC.state.puts.length;
+    await pageC.evaluate((cat) => {
+      const row = Array.from(document.querySelectorAll('#catList .cat-row')).find(r => r.getAttribute('data-cat') === cat);
+      row.querySelector('button[data-cact="rename"]').click();
+    }, catPick);
+    await sleep(160);
+    let ren = await pageC.evaluate(() => {
+      const inp = document.getElementById('catRenameInput');
+      return { has: !!inp, value: inp ? inp.value : '', focused: document.activeElement === inp };
+    });
+    ok('㉘ 点「重命名」→ 出现输入框（预填原分类名、自动聚焦）',
+      ren.has === true && ren.value === catPick && ren.focused === true, JSON.stringify(ren));
+    await pageC.screenshot({ path: path.join(SHOTS, 'admin-v14-cat-rename.png') });
+    await pageC.evaluate(() => { document.getElementById('catRenameInput').value = '   '; });
+    await pageC.evaluate(() => document.querySelector('#catList button[data-cact="rename-save"]').click());
+    await sleep(220);
+    let cErr = await pageC.evaluate(() => ({ hidden: document.getElementById('catErr').hidden, text: document.getElementById('catErr').textContent }));
+    ok('㉘ 新名为空 → 弹窗内报错且不提交', cErr.hidden === false && /不能为空/.test(cErr.text) && mockC.state.puts.length === puts0, JSON.stringify(cErr));
+    await pageC.evaluate(() => document.querySelector('#catList button[data-cact="cancel"]').click());
+    await sleep(120);
+    ok('㉘ 点「取消」→ 输入框收起、无提交',
+      await pageC.evaluate(() => !document.getElementById('catRenameInput')) && mockC.state.puts.length === puts0);
+
+    // 重命名为新分类 → PUT notes.json 一次性提交
+    await pageC.evaluate((cat) => {
+      const row = Array.from(document.querySelectorAll('#catList .cat-row')).find(r => r.getAttribute('data-cat') === cat);
+      row.querySelector('button[data-cact="rename"]').click();
+    }, catPick);
+    await sleep(160);
+    await pageC.evaluate((v) => { document.getElementById('catRenameInput').value = v; }, NEWCAT);
+    await pageC.evaluate(() => document.querySelector('#catList button[data-cact="rename-save"]').click());
+    const put1 = await waitUntil(() => mockC.state.puts.length > puts0, 8000);
+    await sleep(320);
+    const body1 = mockC.state.puts[puts0] || {};
+    const notesAfterRename = JSON.parse(Buffer.from(String(body1.content || ''), 'base64').toString('utf8'));
+    const moved1 = notesAfterRename.filter(n => n.category === NEWCAT);
+    ok('㉘ 重命名：1 次 PUT notes.json、提交信息「admin: 分类改名…」、带 sha',
+      put1 === true && mockC.state.puts.length === puts0 + 1 && !!body1.sha
+      && body1.message === 'admin: 分类改名「' + catPick + '」→「' + NEWCAT + '」（' + catPickN + ' 本）',
+      body1.message);
+    ok('㉘ 改名后该分类下 ' + catPickN + ' 本全部变为新名，其它书目不变',
+      moved1.length === catPickN && !notesAfterRename.some(n => n.category === catPick)
+      && notesAfterRename.length === exp.total
+      && moved1.every(n => n.id && n.title), 'moved=' + moved1.length);
+    const cmAfterRename = await pageC.evaluate((args) => {
+      const modal = document.getElementById('catModal');
+      const rows = Array.from(document.querySelectorAll('#catList .cat-row')).map(r => ({ cat: r.getAttribute('data-cat'), text: r.textContent }));
+      const newRow = rows.find(r => r.cat === args.nc);
+      const bulkOpts = Array.from(document.getElementById('bulkCat').options).map(o => o.value);
+      const cards = Array.from(document.querySelectorAll('#catGrid .cat-card')).map(el => ({ cat: el.getAttribute('data-cat'), count: el.querySelector('.cc-count').textContent }));
+      const newCard = cards.find(c => c.cat === args.nc);
+      return {
+        modalStillOpen: !modal.hidden && modal.classList.contains('open'),
+        newRowText: newRow ? newRow.text : '',
+        oldRowGone: !rows.some(r => r.cat === args.old),
+        optionsHasNew: bulkOpts.includes(args.nc),
+        optionsHasOld: bulkOpts.includes(args.old),
+        card: newCard || null,
+        statCount: document.querySelectorAll('#stats .stat').length,
+        toast: document.getElementById('toast').textContent
+      };
+    }, { nc: NEWCAT, old: catPick });
+    ok('㉘ 改名后 UI 同步：弹窗新行在/旧行消失、下拉选项/分类卡/统计卡 4 张均正确',
+      cmAfterRename.modalStillOpen === true && cmAfterRename.newRowText.includes(catPickN + ' 本') && cmAfterRename.oldRowGone === true
+      && cmAfterRename.optionsHasNew === true && cmAfterRename.optionsHasOld === false
+      && !!cmAfterRename.card && Number(cmAfterRename.card.count) === catPickN && cmAfterRename.statCount === 4,
+      JSON.stringify(cmAfterRename));
+    ok('㉘ 改名成功 toast 文案带本数', /已把 \d+ 本改到「回归新分类甲」/.test(cmAfterRename.toast), cmAfterRename.toast);
+
+    // 合并：回归新分类甲 → 另一个已有分类
+    const targetCat = exp.cats.find(c => c !== catPick && c !== '未分类') || exp.cats.find(c => c !== catPick);
+    const targetBefore = await pageC.evaluate((cat) => {
+      const row = Array.from(document.querySelectorAll('#catList .cat-row')).find(r => r.getAttribute('data-cat') === cat);
+      const m = /(\d+)\s*本/.exec(row ? row.textContent : '');
+      return m ? Number(m[1]) : 0;
+    }, targetCat);
+    const puts1 = mockC.state.puts.length;
+    await pageC.evaluate((cat) => {
+      const row = Array.from(document.querySelectorAll('#catList .cat-row')).find(r => r.getAttribute('data-cat') === cat);
+      row.querySelector('button[data-cact="merge"]').click();
+    }, NEWCAT);
+    await sleep(180);
+    const mergeUi = await pageC.evaluate((t) => {
+      const sel = document.getElementById('catMergeSelect');
+      return { hasSelect: !!sel, hasTarget: !!sel && Array.from(sel.options).some(o => o.value === t) };
+    }, targetCat);
+    ok('㉘ 点「合并到…」→ 出现目标下拉且含已有分类', mergeUi.hasSelect && mergeUi.hasTarget, JSON.stringify(mergeUi));
+    await pageC.evaluate((t) => { document.getElementById('catMergeSelect').value = t; }, targetCat);
+    await pageC.evaluate(() => document.querySelector('#catList button[data-cact="merge-save"]').click());
+    const put2 = await waitUntil(() => mockC.state.puts.length > puts1, 8000);
+    await sleep(320);
+    const body2 = mockC.state.puts[puts1] || {};
+    const notesAfterMerge = JSON.parse(Buffer.from(String(body2.content || ''), 'base64').toString('utf8'));
+    const totalMerged = notesAfterMerge.filter(n => n.category === targetCat).length;
+    ok('㉘ 合并：提交信息「admin: 合并分类…」、源分类消失、目标分类本数 = 原 ' + targetBefore + ' + ' + catPickN,
+      put2 === true && body2.message === 'admin: 合并分类「' + NEWCAT + '」→「' + targetCat + '」（' + catPickN + ' 本）'
+      && !notesAfterMerge.some(n => n.category === NEWCAT) && totalMerged === targetBefore + catPickN,
+      body2.message + ' / target=' + totalMerged);
+    const cmAfterMerge = await pageC.evaluate((args) => ({
+      rows: document.querySelectorAll('#catList .cat-row').length,
+      srcGone: !Array.from(document.querySelectorAll('#catList .cat-row')).some(r => r.getAttribute('data-cat') === args.src),
+      toast: document.getElementById('toast').textContent
+    }), { src: NEWCAT });
+    ok('㉘ 合并后弹窗分类行少 1、源分类行消失、toast 带「并入」',
+      cmAfterMerge.rows === exp.cats.length - 1 && cmAfterMerge.srcGone === true && new RegExp('已把 ' + catPickN + ' 本并入「').test(cmAfterMerge.toast),
+      JSON.stringify(cmAfterMerge));
+
+    // 同名校验：分类名没有变化
+    const puts2 = mockC.state.puts.length;
+    await pageC.evaluate((cat) => {
+      const row = Array.from(document.querySelectorAll('#catList .cat-row')).find(r => r.getAttribute('data-cat') === cat);
+      row.querySelector('button[data-cact="rename"]').click();
+    }, targetCat);
+    await sleep(140);
+    await pageC.evaluate((v) => { document.getElementById('catRenameInput').value = v; }, targetCat);
+    await pageC.evaluate(() => document.querySelector('#catList button[data-cact="rename-save"]').click());
+    await sleep(200);
+    cErr = await pageC.evaluate(() => ({ hidden: document.getElementById('catErr').hidden, text: document.getElementById('catErr').textContent }));
+    ok('㉘ 重命名为原名 → 报「分类名没有变化」且不提交',
+      cErr.hidden === false && /没有变化/.test(cErr.text) && mockC.state.puts.length === puts2, JSON.stringify(cErr));
+    await pageC.evaluate(() => document.querySelector('#catList button[data-cact="cancel"]').click());
+    await sleep(100);
+
+    // Esc 关闭并恢复滚动 / 焦点
+    await pageC.keyboard.press('Escape');
+    await sleep(340);
+    const cmClosed = await pageC.evaluate(() => ({
+      hidden: document.getElementById('catModal').hidden,
+      open: document.getElementById('catModal').classList.contains('open'),
+      overflow: document.body.style.overflow,
+      activeId: document.activeElement && document.activeElement.id
+    }));
+    ok('㉘ Esc 关闭分类管理：弹窗隐藏、滚动解锁、焦点还回按钮',
+      cmClosed.hidden === true && cmClosed.open === false && cmClosed.overflow === '' && cmClosed.activeId === 'catManageBtn', JSON.stringify(cmClosed));
+
+    // 移动端 390：分类管理弹窗全屏、无横向溢出
+    await pageC.setViewport({ width: 390, height: 844, deviceScaleFactor: 1 });
+    await sleep(200);
+    await clickIn(pageC, '#catManageBtn');
+    await sleep(340);
+    const cmMob = await pageC.evaluate(() => {
+      const card = document.querySelector('#catModal .cat-card').getBoundingClientRect();
+      return { cardW: Math.round(card.width), iw: window.innerWidth, sw: document.documentElement.scrollWidth, overflow: document.body.style.overflow, rows: document.querySelectorAll('#catList .cat-row').length };
+    });
+    ok('㉘ 移动 390：分类管理弹窗全屏、无横向溢出、列表行完整',
+      cmMob.cardW === cmMob.iw && cmMob.iw === 390 && cmMob.sw <= cmMob.iw && cmMob.overflow === 'hidden' && cmMob.rows === exp.cats.length - 1,
+      JSON.stringify(cmMob));
+    await pageC.screenshot({ path: path.join(SHOTS, 'admin-v14-cat-modal-mobile.png') });
+    await pageC.keyboard.press('Escape');
+    await sleep(340);
+
+    // 断开：分类管理弹窗与内容一并清空
+    await clickIn(pageC, '#catManageBtn');
+    await sleep(320);
+    await pageC.evaluate(() => document.getElementById('logoutBtn').click());
+    await sleep(340);
+    const cmDisc = await pageC.evaluate(() => ({
+      hidden: document.getElementById('catModal').hidden,
+      rows: document.getElementById('catList').children.length,
+      sub: document.getElementById('catSub').textContent,
+      listHidden: document.getElementById('listPanel').hidden,
+      authVisible: !document.getElementById('authPanel').hidden
+    }));
+    ok('㉘ 断开后分类管理弹窗关闭、分类行与副标题清空（无残留）',
+      cmDisc.hidden === true && cmDisc.rows === 0 && cmDisc.sub === '' && cmDisc.listHidden === true && cmDisc.authVisible === true,
+      JSON.stringify(cmDisc));
+    ok('㉘ 分类管理页全程无未预期 console error / pageerror / api 失败',
+      pC.errs.console.length === 0 && pC.errs.pageerr.length === 0 && pC.errs.failed.length === 0, JSON.stringify(pC.errs));
+    await pageC.close();
+  }
+
+  /* ---------- ㉙ 上传自动提取回顾观点 + loading 状态 ---------- */
+  {
+    const RICH1 = tmpFile('rich1.html', [
+      '<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><title>回归·自动观点书</title></head><body>',
+      '<h1>回归·自动观点书</h1>',
+      '<h2>核心观点</h2>',
+      '<h3>论点一：结构决定记忆</h3>',
+      '<p>真正的关键不是记住更多信息，而是理解信息之间的结构，因为结构决定了你需要在什么时候把它取出来。</p>',
+      '<h2>方法与练习</h2>',
+      '<h3>论点二：刻意练习要有反馈</h3>',
+      '<p>刻意练习的本质是走出舒适区，针对薄弱环节做针对性重复，这意味着单纯的重复并不等于真正的进步。</p>',
+      '<h3>论点三：用自己的话重写</h3>',
+      '<p>好的笔记不是照抄原文，而是用自己的话重新讲一遍，所以它往往比原文更短，也更接近你能真正用上的东西。</p>',
+      '</body></html>'
+    ].join('\n'));
+    const RICH2 = tmpFile('rich2.html', [
+      '<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><title>替换后的观点正文</title></head><body>',
+      '<h2>输出与反馈</h2>',
+      '<h3>新论点一：输出倒逼输入</h3>',
+      '<p>真正的学习不是把材料看一遍，而是逼自己把它讲出来，因为表达的过程会暴露你理解上的所有缺口。</p>',
+      '<h2>复习的节奏</h2>',
+      '<h3>新论点二：反馈要具体</h3>',
+      '<p>有效的反馈不是一句很好或不行，而是指出下一步该改哪里，所以它往往比笼统的表扬更有价值。</p>',
+      '<h3>新论点三：间隔重复</h3>',
+      '<p>记忆的关键不是一次记牢，而是在快要忘记的时候再复习一次，这意味着节奏比时长更重要。</p>',
+      '</body></html>'
+    ].join('\n'));
+    const MANUAL_HL = [{ id: '1', points: [{ title: '手写标题', text: '手写观点，不能被自动覆盖。' }] }];
+    const mockE1 = makeMock({ highlights: MANUAL_HL });
+    const pE1 = await openPage(browser, mockE1);
+    const pageE1 = pE1.page;
+    await pageE1.goto(BASE, { waitUntil: 'domcontentloaded' });
+    await sleep(200);
+    await connect(pageE1);
+
+    /* 监听 loading 文案变化，稍后确认各阶段都提示过 */
+    await pageE1.evaluate(() => {
+      window.__loadTrace = [];
+      const box = document.getElementById('pubLoading');
+      const t = document.getElementById('pubLoadingTitle');
+      const rec = () => { if (!box.hidden) window.__loadTrace.push(t.textContent); };
+      new MutationObserver(rec).observe(t, { childList: true, characterData: true, subtree: true });
+      new MutationObserver(rec).observe(box, { attributes: true, attributeFilter: ['hidden'] });
+    });
+
+    mockE1.state.delayMs = 220;            // 让写入阶段慢一点，便于观察 loading
+    await clickIn(pageE1, '#uploadBtn');
+    await sleep(320);
+    const fiE1 = await pageE1.$('#pubFile');
+    await fiE1.uploadFile(RICH1);
+    await waitUntil(() => pageE1.evaluate(() => document.getElementById('pubTitle').value === '回归·自动观点书'), 6000);
+    await sleep(120);
+    const loadBefore = await pageE1.evaluate(() => ({
+      loadingHidden: document.getElementById('pubLoading').hidden,
+      title: document.getElementById('pubLoadingTitle').textContent
+    }));
+    ok('㉙ 未点提交时 loading 遮罩不显示', loadBefore.loadingHidden === true, JSON.stringify(loadBefore));
+
+    await pageE1.evaluate(() => {
+      document.getElementById('pubCategory').value = '认知与心理';
+      document.getElementById('pubRating').value = '';
+    });
+    const commitsBeforeE1 = mockE1.state.commits.length;
+    await pageE1.click('#pubSubmit');
+    const loadingShown = await waitUntil(() => pageE1.evaluate(() => !document.getElementById('pubLoading').hidden), 2000);
+    const during = await pageE1.evaluate(() => ({
+      title: document.getElementById('pubLoadingTitle').textContent,
+      sub: document.getElementById('pubLoadingSub').textContent,
+      hasSpinner: !!document.querySelector('#pubLoading .spinner'),
+      submitDisabled: document.getElementById('pubSubmit').disabled,
+      closeDisabled: document.getElementById('pubClose').disabled,
+      cancelDisabled: document.getElementById('pubCancel').disabled
+    }));
+    ok('㉙ 提交后立即出现 loading：带 spinner + 解析提示文案、按钮与关闭均禁用',
+      loadingShown === true && during.hasSpinner === true && /正在解析正文|正在准备回顾观点|正在写入 GitHub/.test(during.title)
+      && during.sub.length > 0 && during.submitDisabled === true && during.closeDisabled === true && during.cancelDisabled === true,
+      JSON.stringify(during));
+    await pageE1.screenshot({ path: path.join(SHOTS, 'admin-v14-pub-loading.png') });
+
+    const pubDoneE1 = await waitUntil(() => mockE1.state.commits.length > commitsBeforeE1, 12000);
+    await waitUntil(() => pageE1.evaluate(() => document.getElementById('pubModal').hidden), 6000);
+    await sleep(220);
+    mockE1.state.delayMs = 0;
+    const afterE1 = await pageE1.evaluate(() => ({
+      loadingHidden: document.getElementById('pubLoading').hidden,
+      trace: Array.from(new Set(window.__loadTrace || [])),
+      toast: document.getElementById('toast').textContent
+    }));
+    ok('㉙ loading 提示依次经过「解析正文」→「准备回顾观点」→「写入 GitHub」，结束后隐藏',
+      afterE1.loadingHidden === true && afterE1.trace.some(x => x.includes('正在解析正文')) && afterE1.trace.some(x => x.includes('正在准备回顾观点'))
+      && afterE1.trace.some(x => x.includes('正在写入 GitHub')), JSON.stringify(afterE1.trace));
+
+    const cmtE1 = mockE1.state.commits[commitsBeforeE1];
+    const pathsE1 = (cmtE1 ? cmtE1.entries : []).map(e => e.path).sort();
+    ok('㉙ 发布带观点：一个提交同时写入 notes/note78.html + notes.json + highlights.json',
+      pubDoneE1 === true && JSON.stringify(pathsE1) === JSON.stringify(['highlights.json', 'notes.json', 'notes/note78.html']),
+      JSON.stringify(pathsE1));
+    ok('㉙ 提交信息仍为「admin: 发布《回归·自动观点书》」', cmtE1 && cmtE1.message === 'admin: 发布《回归·自动观点书》', cmtE1 ? cmtE1.message : 'none');
+    const hlE1 = JSON.parse(mockE1.state.files.get('highlights.json'));
+    const manualAfter = hlE1.find(h => String(h.id) === '1');
+    const auto78 = hlE1.find(h => String(h.id) === '78');
+    ok('㉙ 手写观点（id 1）保持原样、不被自动覆盖', !!manualAfter && manualAfter.auto !== true && manualAfter.points.length === 1 && manualAfter.points[0].text === '手写观点，不能被自动覆盖。', JSON.stringify(manualAfter));
+    ok('㉙ highlights：新书 id 78 写入 { id, auto: true, points }，3 条观点标题/正文干净无 HTML',
+      !!auto78 && auto78.auto === true && Array.isArray(auto78.points) && auto78.points.length === 3
+      && auto78.points.every(p => JSON.stringify(Object.keys(p)) === JSON.stringify(['title', 'text']) && p.title.length > 0 && p.text.length >= 18 && !/[<>]/.test(p.text) && !/[<>]/.test(p.title)),
+      JSON.stringify(auto78));
+    ok('㉙ 提取到的 3 条观点来自正文的三个小节',
+      !!auto78 && JSON.stringify(auto78.points.map(p => p.title)) === JSON.stringify(['论点一：结构决定记忆', '论点二：刻意练习要有反馈', '论点三：用自己的话重写']),
+      auto78 ? auto78.points.map(p => p.title).join(' | ') : 'none');
+    ok('㉙ highlights.json 按 id 升序（1 在前、78 在后）',
+      hlE1.length === 2 && Number(hlE1[0].id) < Number(hlE1[1].id) && String(hlE1[1].id) === '78', hlE1.map(h => h.id).join(','));
+    ok('㉙ 发布成功 toast 带 sha 前 7 位与「已提取 3 条回顾观点」',
+      afterE1.toast.includes('已发布《回归·自动观点书》') && afterE1.toast.includes(cmtE1.sha.slice(0, 7)) && afterE1.toast.includes('已提取 3 条回顾观点'), afterE1.toast);
+
+    /* --- 替换正文：自动观点随新正文更新，手写观点保持 --- */
+    await pageE1.evaluate(() => document.querySelector('#tbl tr.note-row[data-id="78"] button[data-act="edit"]').click());
+    await sleep(180);
+    await pageE1.evaluate(() => document.querySelector('#tbl button[data-act="replace"][data-id="78"]').click());
+    await sleep(340);
+    const fiE2 = await pageE1.$('#pubFile');
+    await fiE2.uploadFile(RICH2);
+    await waitUntil(() => pageE1.evaluate(() => document.getElementById('pubDropName').textContent.includes('rich2.html')), 6000);
+    await sleep(120);
+    const hlTextBefore = mockE1.state.files.get('highlights.json');
+    const commitsBeforeE2 = mockE1.state.commits.length;
+    await pageE1.click('#pubSubmit');
+    const repDoneE2 = await waitUntil(() => mockE1.state.commits.length > commitsBeforeE2, 10000);
+    await waitUntil(() => pageE1.evaluate(() => document.getElementById('pubModal').hidden), 5000);
+    await sleep(220);
+    const cmtE2 = mockE1.state.commits[commitsBeforeE2];
+    const pathsE2 = (cmtE2 ? cmtE2.entries : []).map(e => e.path).sort();
+    const hlE2 = JSON.parse(mockE1.state.files.get('highlights.json'));
+    const auto78b = hlE2.find(h => String(h.id) === '78');
+    const manualAfter2 = hlE2.find(h => String(h.id) === '1');
+    const toastE2 = await toastOf(pageE1);
+    ok('㉙ 替换正文：一个提交写 notes/note78.html + highlights.json（notes.json 不动）',
+      repDoneE2 === true && JSON.stringify(pathsE2) === JSON.stringify(['highlights.json', 'notes/note78.html'])
+      && JSON.parse(mockE1.state.files.get('notes.json')).length === 77,
+      JSON.stringify(pathsE2));
+    ok('㉙ 替换后 id 78 的自动观点更新为新正文的 3 条、手写观点仍保留',
+      !!auto78b && auto78b.auto === true && auto78b.points.length === 3
+      && JSON.stringify(auto78b.points.map(p => p.title)) === JSON.stringify(['新论点一：输出倒逼输入', '新论点二：反馈要具体', '新论点三：间隔重复'])
+      && JSON.stringify(auto78b.points) !== JSON.stringify(auto78.points)
+      && JSON.stringify(manualAfter2) === JSON.stringify(MANUAL_HL[0])
+      && hlTextBefore !== mockE1.state.files.get('highlights.json'),
+      auto78b ? auto78b.points.map(p => p.title).join(' | ') : 'none');
+    ok('㉙ 替换成功 toast 带 sha 与「已更新 3 条回顾观点」',
+      /已替换《回归·自动观点书》正文/.test(toastE2) && toastE2.includes(cmtE2.sha.slice(0, 7)) && toastE2.includes('已更新 3 条回顾观点'), toastE2);
+
+    /* --- 替换带手写观点的书（id 1）：手写不被覆盖，只提交正文 --- */
+    await pageE1.evaluate(() => document.querySelector('#tbl tr.note-row[data-id="1"] button[data-act="edit"]').click());
+    await sleep(180);
+    await pageE1.evaluate(() => document.querySelector('#tbl button[data-act="replace"][data-id="1"]').click());
+    await sleep(340);
+    const fiE3 = await pageE1.$('#pubFile');
+    await fiE3.uploadFile(RICH1);
+    await waitUntil(() => pageE1.evaluate(() => document.getElementById('pubDropName').textContent.includes('rich1.html')), 6000);
+    await sleep(120);
+    const hlBeforeManual = mockE1.state.files.get('highlights.json');
+    const commitsBeforeE3 = mockE1.state.commits.length;
+    await pageE1.click('#pubSubmit');
+    const repDoneE3 = await waitUntil(() => mockE1.state.commits.length > commitsBeforeE3, 10000);
+    await waitUntil(() => pageE1.evaluate(() => document.getElementById('pubModal').hidden), 5000);
+    await sleep(220);
+    const cmtE3 = mockE1.state.commits[commitsBeforeE3];
+    const pathsE3 = (cmtE3 ? cmtE3.entries : []).map(e => e.path).sort();
+    const toastE3 = await toastOf(pageE1);
+    ok('㉙ 替换手写观点书：只提交正文（不含 highlights.json）、highlights.json 原样不动、toast 提示已保留',
+      repDoneE3 === true && JSON.stringify(pathsE3) === JSON.stringify(['notes/note1.html'])
+      && mockE1.state.files.get('highlights.json') === hlBeforeManual
+      && /手写回顾观点已保留/.test(toastE3), JSON.stringify(pathsE3) + ' / ' + toastE3);
+    ok('㉙ 自动提取页全程无未预期 console error / pageerror / api 失败',
+      pE1.errs.console.length === 0 && pE1.errs.pageerr.length === 0 && pE1.errs.failed.length === 0, JSON.stringify(pE1.errs));
+    await pageE1.close();
+  }
+
+  /* ---------- ㉙-B 仓库还没有 highlights.json：首次上传自动创建 ---------- */
+  {
+    const mockE2 = makeMock({ highlights: null });
+    const pE2 = await openPage(browser, mockE2);
+    const pageE2 = pE2.page;
+    await pageE2.goto(BASE, { waitUntil: 'domcontentloaded' });
+    await sleep(200);
+    await connect(pageE2);
+    const RICH3 = tmpFile('rich3.html', [
+      '<!doctype html><html><head><meta charset="utf-8"><title>回归·首次创建观点</title></head><body>',
+      '<h2>提问的方式</h2>',
+      '<h3>要点一</h3>',
+      '<p>真正的核心不是工具本身，而是你提出问题的方式，因为这决定了你能得到什么样的答案。</p>',
+      '<h2>系统的设计</h2>',
+      '<h3>要点二</h3>',
+      '<p>好的系统往往把复杂性关在门后，所以使用者只需要面对简单而稳定的接口。</p>',
+      '<h3>要点三</h3>',
+      '<p>验证的关键不是证明自己是对的，而是主动寻找能推翻自己的证据，这意味着要重视反例。</p>',
+      '</body></html>'
+    ].join('\n'));
+    await clickIn(pageE2, '#uploadBtn');
+    await sleep(320);
+    const fiE4 = await pageE2.$('#pubFile');
+    await fiE4.uploadFile(RICH3);
+    await waitUntil(() => pageE2.evaluate(() => document.getElementById('pubTitle').value === '回归·首次创建观点'), 6000);
+    await sleep(120);
+    const cb = mockE2.state.commits.length;
+    await pageE2.click('#pubSubmit');
+    const done = await waitUntil(() => mockE2.state.commits.length > cb, 10000);
+    await waitUntil(() => pageE2.evaluate(() => document.getElementById('pubModal').hidden), 5000);
+    await sleep(220);
+    const cmt = mockE2.state.commits[cb];
+    const paths = (cmt ? cmt.entries : []).map(e => e.path).sort();
+    let hlNew = null;
+    try { hlNew = JSON.parse(mockE2.state.files.get('highlights.json') || 'null'); } catch (_) { hlNew = null; }
+    ok('㉙-B 仓库无 highlights.json（404 当空）：发布时自动创建并写入 id 78 的 3 条观点',
+      done === true && JSON.stringify(paths) === JSON.stringify(['highlights.json', 'notes.json', 'notes/note78.html'])
+      && Array.isArray(hlNew) && hlNew.length === 1 && hlNew[0].id === '78' && hlNew[0].auto === true && hlNew[0].points.length === 3,
+      JSON.stringify(paths));
+    ok('㉙-B 404 只来自那一次 highlights.json 探测，控制台无其它报错',
+      pE2.errs.expected404 === 1 && pE2.errs.console.length === 0 && pE2.errs.pageerr.length === 0 && pE2.errs.failed.length === 0,
+      JSON.stringify(pE2.errs));
+    await pageE2.close();
   }
 
   /* ---------- ⑳ 收尾：全程控制台干净 ---------- */

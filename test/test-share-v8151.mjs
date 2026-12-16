@@ -28,7 +28,7 @@ import path from 'node:path';
 
 const BASE = process.env.BASE || 'http://127.0.0.1:8899/index.html';
 // v8.15.3：当前展示版本号（升版时只改这一处）
-const APP_VERSION = 'v8.15.11';
+const APP_VERSION = 'v8.15.12';
 const CHROME = '/Users/xuezhiyong/.cache/puppeteer/chrome/mac_arm-149.0.7827.22/chrome-mac-arm64/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing';
 const SHOTS = path.resolve('shots');
 const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -342,7 +342,7 @@ console.log('\n=== ①-C 弱网挂起不再永久卡死（抓正文 12s 上限�
   wp.on('request', req => {
     /* 同 ① 段：把 highlights 拦成空数组，这本书才会走 fetch 正文那条会被挂起的路径。
        不加这一条的话，有划线的书根本不请求正文，用例会在 0.1s 内出图，测不到 12s 超时。 */
-    if (/highlights\.json$/.test(req.url())) {
+    if (/highlights\.json(\?|$)/.test(req.url())) {   // v8.15.12 起带 ?t= 破缓存
       return req.respond({ status: 200, contentType: 'application/json', body: '[]' }).catch(() => {});
     }
     if (/notes\/note\d+\.html$/.test(req.url())) return;   // 故意挂起，不响应
