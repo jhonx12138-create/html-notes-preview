@@ -9,10 +9,13 @@
 <title>书阁 · 后台</title>
 <style>
 /* ===================================================================
-   书阁后台 v1.1（阶段 1 界面重做 + 分类汇总）
+   书阁后台 v1.2（阶段 1 界面重做 + 分类汇总 + 正文预览）
    ------------------------------------------------------------------
    视觉语言与 APP 一致：暖纸底 #FFFBF5 / 朱砂主色 #C97064 / 宋体标题。
    分类配色直接复用 APP 书卡封面色（CAT_COLORS），两端一眼同族。
+
+   正文预览：点书名从 ../notes/ 取正文，放进 sandbox="" 的 iframe 展示
+   （禁脚本 + 独立源），正文里的脚本拿不到 localStorage 里的后台令牌。
 
    设计约束（安全）：没有 token 时不请求、不预置任何书目数据。
    页面本身是公开的（GitHub Pages 没有访问控制），所以数据只在
@@ -359,6 +362,67 @@ footer.ft { text-align: center; color: var(--ink3); font-size: 12px; margin-top:
 #toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
 #toast.err { background: #7A241E; }
 
+/* ---- 正文预览抽屉 ---- */
+td.title button.t {
+  display: block; width: 100%; max-width: 100%; text-align: left;
+  background: transparent; border: 0; border-radius: 4px; padding: 0;
+  font: inherit; font-weight: 550; color: var(--ink);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer;
+}
+td.title button.t:hover:not(:disabled) {
+  background: transparent; border-color: transparent; color: var(--accent-deep);
+  text-decoration: underline; text-underline-offset: 3px; text-decoration-thickness: 1px;
+}
+
+#viewer { position: fixed; inset: 0; z-index: 60; display: flex; justify-content: flex-end; }
+#viewer[hidden] { display: none; }
+.viewer-backdrop {
+  position: absolute; inset: 0; background: rgba(26,26,34,.34);
+  -webkit-backdrop-filter: blur(2px); backdrop-filter: blur(2px);
+  opacity: 0; transition: opacity .22s ease;
+}
+.viewer-panel {
+  position: relative; width: min(960px, 94vw); height: 100%;
+  display: flex; flex-direction: column; background: #FAF5EC;
+  box-shadow: -20px 0 54px -22px rgba(26,26,46,.4);
+  transform: translateX(26px); opacity: .55;
+  transition: transform .26s cubic-bezier(.2,.7,.2,1), opacity .22s ease;
+}
+#viewer.open .viewer-backdrop { opacity: 1; }
+#viewer.open .viewer-panel { transform: none; opacity: 1; }
+.viewer-head {
+  display: flex; align-items: flex-start; gap: 12px; flex-shrink: 0;
+  padding: 15px 18px 13px; background: #fff; border-bottom: 1px solid var(--line);
+}
+.vh-main { min-width: 0; flex: 1; }
+.vh-meta {
+  display: flex; align-items: center; gap: 7px; flex-wrap: wrap;
+  font-size: 12px; color: var(--ink2); margin-bottom: 4px;
+}
+.vh-meta .vsep { color: #D8CFC0; }
+.vh-meta .vfile { font-family: ui-monospace, Menlo, monospace; font-size: 11.5px; color: var(--ink3); }
+#viewerTitle {
+  font-family: var(--serif); font-size: 18px; font-weight: 700; line-height: 1.35;
+  letter-spacing: .2px; color: var(--ink); overflow-wrap: anywhere;
+}
+.vh-actions { display: flex; align-items: center; gap: 6px; flex-shrink: 0; padding-top: 2px; }
+.vh-close { width: 30px; height: 30px; padding: 0; display: grid; place-items: center; font-size: 14px; border-radius: 9px; }
+.viewer-stage { position: relative; flex: 1; min-height: 0; margin: 16px 18px; }
+#viewerFrame {
+  position: absolute; inset: 0; width: 100%; height: 100%;
+  border: 1px solid var(--line); border-radius: 14px; background: #fff;
+  box-shadow: var(--shadow-sm);
+}
+.viewer-overlay {
+  position: absolute; inset: 0; z-index: 2; border-radius: 14px; background: #FBF7F0;
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 8px; padding: 24px; text-align: center; font-size: 13px; color: var(--ink2);
+}
+.viewer-overlay[hidden] { display: none; }
+.viewer-overlay .spinner { width: 18px; height: 18px; }
+.viewer-overlay.err { color: var(--ink2); }
+.viewer-overlay.err .vo-title { font-family: var(--serif); font-size: 15px; color: var(--ink); }
+
 @media (max-width: 860px) {
   .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
@@ -378,13 +442,18 @@ footer.ft { text-align: center; color: var(--ink3); font-size: 12px; margin-top:
   table { min-width: 0; }
   thead th, tr.note-row > td { padding-left: 8px; padding-right: 8px; }
   td.title { max-width: none; }
-  td.title .t, td.title .f { max-width: 122px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  td.title button.t, td.title .f { max-width: 122px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   th.c-chk, td.chk { padding-left: 12px; padding-right: 2px; width: 30px; }
   th.c-id, td.num { width: 24px; padding-left: 2px; padding-right: 2px; }
   th.c-rt, td.rt { width: 56px; padding-left: 4px; padding-right: 4px; }
   th.c-ops, td.ops { width: 80px; padding-left: 0; padding-right: 8px; }
   td.ops button { padding: 4px 5px; margin-left: 0; font-size: 12px; }
   .editor-grid { grid-template-columns: 1fr 1fr; }
+  .viewer-panel { width: 100vw; box-shadow: none; }
+  .viewer-head { padding: 12px 14px 11px; gap: 8px; }
+  #viewerTitle { font-size: 16px; }
+  .viewer-stage { margin: 0; }
+  #viewerFrame, .viewer-overlay { border-radius: 0; border-left: 0; border-right: 0; border-bottom: 0; }
 }
 </style>
 </head>
@@ -441,7 +510,7 @@ footer.ft { text-align: center; color: var(--ink3); font-size: 12px; margin-top:
 
     <div class="sec-head" style="margin-bottom:10px">
       <h2>读书笔记</h2>
-      <span class="tip">按分类分组 · 点分组标题收起 / 展开</span>
+      <span class="tip">按分类分组 · 点书名看笔记正文 · 点分组标题收起 / 展开</span>
     </div>
     <div class="list-card card">
       <div class="toolbar">
@@ -476,6 +545,28 @@ footer.ft { text-align: center; color: var(--ink3); font-size: 12px; margin-top:
     <footer class="ft">书阁后台 · 读写 GitHub 仓库 notes.json · 每次保存都是一次提交，可在 GitHub 回滚</footer>
   </section>
 
+</div>
+
+<!-- 正文预览抽屉：iframe 以空 sandbox 渲染（禁脚本 + 独立源），正文里的脚本拿不到后台令牌 -->
+<div id="viewer" hidden>
+  <div class="viewer-backdrop" id="viewerBackdrop"></div>
+  <aside class="viewer-panel" role="dialog" aria-modal="true" aria-labelledby="viewerTitle">
+    <header class="viewer-head">
+      <div class="vh-main">
+        <div class="vh-meta" id="viewerMeta"></div>
+        <h3 id="viewerTitle"></h3>
+      </div>
+      <div class="vh-actions">
+        <button type="button" class="sm" id="viewerEdit">编辑</button>
+        <button type="button" class="sm ghost vh-close" id="viewerClose" aria-label="关闭预览">✕</button>
+      </div>
+    </header>
+    <div class="viewer-stage">
+      <div class="viewer-overlay" id="viewerLoading"><span class="spinner"></span><span>正在载入正文…</span></div>
+      <div class="viewer-overlay err" id="viewerError" hidden></div>
+      <iframe id="viewerFrame" title="笔记正文" sandbox=""></iframe>
+    </div>
+  </aside>
 </div>
 
 <div id="toast"></div>
@@ -526,6 +617,9 @@ footer.ft { text-align: center; color: var(--ink3); font-size: 12px; margin-top:
   let activeCat = '';      // 分类卡筛选（'' = 全部）
   let onlyMissing = false; // 统计卡「缺评分」筛选
   const collapsed = new Set(); // 收起的分类组
+  let viewerId = null;     // 正文预览中的书目 id
+  let viewerSeq = 0;       // 预览请求序号（快速切换时丢弃过期响应）
+  let lastFocus = null;    // 打开预览前的焦点，关闭时还回去
 
   const $ = (id) => document.getElementById(id);
 
@@ -875,6 +969,85 @@ footer.ft { text-align: center; color: var(--ink3); font-size: 12px; margin-top:
     updateBulkBar();
   }
 
+  /* ---------------- 正文预览 ---------------- */
+  function noteById(id) { return notes.find(x => x.id === id) || null; }
+
+  function viewerMeta(n) {
+    const r = ratingOf(n);
+    const cat = n.category || '未分类';
+    return '<span class="cat-dot" style="background:' + catColor(cat) + '"></span>'
+      + '<span>' + esc(cat) + '</span>'
+      + (n.author ? '<span class="vsep">·</span><span>' + esc(n.author) + '</span>' : '')
+      + (n.date ? '<span class="vsep">·</span><span>' + esc(n.date) + '</span>' : '')
+      + (r != null
+        ? '<span class="vsep">·</span><span class="pill rate">★ ' + r.toFixed(1) + '</span>'
+        : '<span class="vsep">·</span><span class="pill norate">无评分</span>')
+      + '<span class="vsep">·</span><span class="vfile">' + esc(n.file || '无正文') + '</span>';
+  }
+
+  function openViewer(n) {
+    if (!n) return;
+    if (!n.file || !/^notes\//.test(n.file)) {
+      toast('《' + (n.title || '这条书目') + '》没有正文文件', true);
+      return;
+    }
+    viewerId = n.id;
+    const seq = ++viewerSeq;
+    lastFocus = document.activeElement;
+
+    $('viewerMeta').innerHTML = viewerMeta(n);
+    $('viewerTitle').textContent = n.title || '';
+    $('viewerEdit').setAttribute('data-id', n.id);
+    $('viewerError').hidden = true;
+    $('viewerError').innerHTML = '';
+    $('viewerLoading').hidden = false;
+    const frame = $('viewerFrame');
+    frame.src = 'about:blank';
+
+    const box = $('viewer');
+    box.hidden = false;
+    // 先插进 DOM 再加 open，保证进场过渡生效
+    requestAnimationFrame(function () { if (viewerId === n.id) box.classList.add('open'); });
+    document.body.style.overflow = 'hidden';
+    $('viewerClose').focus({ preventScroll: true });
+
+    // 带时间戳取最新（GitHub Pages 给静态文件 10 分钟强缓存）；
+    // 先 fetch 判活，再让 iframe 复用同一 URL（命中 HTTP 缓存，不重复下载）
+    const url = '../' + n.file + '?v=' + Date.now();
+    fetch(url).then(function (res) {
+      if (seq !== viewerSeq) return;
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      return res.text();
+    }).then(function () {
+      if (seq !== viewerSeq) return;
+      frame.onload = function () {
+        if (seq === viewerSeq) $('viewerLoading').hidden = true;
+      };
+      frame.src = url;
+    }).catch(function (err) {
+      if (seq !== viewerSeq) return;
+      $('viewerLoading').hidden = true;
+      $('viewerError').hidden = false;
+      $('viewerError').innerHTML = '<div class="vo-title">正文载入失败</div>'
+        + '<div>' + esc(String(err && err.message ? err.message : err)) + ' · ' + esc(n.file) + '</div>';
+    });
+  }
+
+  function closeViewer() {
+    const box = $('viewer');
+    if (box.hidden) return;
+    viewerId = null;
+    viewerSeq++;
+    box.classList.remove('open');
+    $('viewerFrame').src = 'about:blank';
+    document.body.style.overflow = '';
+    setTimeout(function () { if (viewerId === null) box.hidden = true; }, 240);
+    if (lastFocus && document.contains(lastFocus)) {
+      try { lastFocus.focus({ preventScroll: true }); } catch (_) { /* 忽略 */ }
+    }
+    lastFocus = null;
+  }
+
   function noteRow(n) {
     const checked = selected.has(n.id) ? ' checked' : '';
     const r = ratingOf(n);
@@ -884,7 +1057,7 @@ footer.ft { text-align: center; color: var(--ink3); font-size: 12px; margin-top:
     return '<tr class="note-row" data-id="' + esc(n.id) + '">'
       + '<td class="chk"><input type="checkbox" class="rowcheck" data-id="' + esc(n.id) + '"' + checked + ' aria-label="选择 ' + esc(n.title) + '"></td>'
       + '<td class="num">' + esc(n.id) + '</td>'
-      + '<td class="title"><span class="t">' + esc(n.title) + '</span><span class="f">' + esc(n.file || '（无正文）') + '</span></td>'
+      + '<td class="title"><button type="button" class="t" data-act="view" data-id="' + esc(n.id) + '" title="查看笔记正文：' + esc(n.title) + '">' + esc(n.title) + '</button><span class="f">' + esc(n.file || '（无正文）') + '</span></td>'
       + '<td class="author">' + esc(n.author || '—') + '</td>'
       + '<td class="date-cell">' + esc(n.date || '—') + '</td>'
       + '<td class="rt">' + rate + '</td>'
@@ -1033,6 +1206,7 @@ footer.ft { text-align: center; color: var(--ink3); font-size: 12px; margin-top:
 
   /* ---------------- 事件绑定 ---------------- */
   function disconnect(quiet) {
+    if (!$('viewer').hidden) { viewerSeq++; viewerId = null; $('viewer').hidden = true; $('viewer').classList.remove('open'); $('viewerFrame').src = 'about:blank'; document.body.style.overflow = ''; }
     token = '';
     try { localStorage.removeItem(TOKEN_KEY); } catch (_) { }
     notes = []; notesSha = ''; editingId = null; selected.clear();
@@ -1103,6 +1277,32 @@ footer.ft { text-align: center; color: var(--ink3); font-size: 12px; margin-top:
     render();
   });
 
+  // 预览抽屉：关闭 / 遮罩 / 编辑 / Esc
+  $('viewerClose').addEventListener('click', closeViewer);
+  $('viewerBackdrop').addEventListener('click', closeViewer);
+  $('viewerEdit').addEventListener('click', function () {
+    const id = this.getAttribute('data-id');
+    const n = noteById(id);
+    closeViewer();
+    if (!n) return;
+    collapsed.delete(n.category || '未分类');
+    editingId = id;
+    render();
+    const inp = document.getElementById('e-title');
+    if (inp) {
+      const row = inp.closest('tr');
+      if (row && row.scrollIntoView) row.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      inp.focus();
+      try { inp.select(); } catch (_) { /* 忽略 */ }
+    }
+  });
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape' && !$('viewer').hidden) {
+      e.preventDefault();
+      closeViewer();
+    }
+  });
+
   $('bulkClear').addEventListener('click', function () { selected.clear(); render(); });
   $('bulkCatBtn').addEventListener('click', bulkSetCategory);
   $('bulkDelBtn').addEventListener('click', function () {
@@ -1122,6 +1322,8 @@ footer.ft { text-align: center; color: var(--ink3); font-size: 12px; margin-top:
       const cat = btn.getAttribute('data-cat');
       if (collapsed.has(cat)) collapsed.delete(cat); else collapsed.add(cat);
       render();
+    } else if (act === 'view') {
+      openViewer(noteById(id));
     } else if (act === 'edit') {
       editingId = (editingId === id ? null : id);
       render();

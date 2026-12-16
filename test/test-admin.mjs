@@ -76,7 +76,7 @@ async function waitUntil(fn, timeout = 8000, step = 80) {
 
 /* ---------- mock GitHub API ---------- */
 function makeMock() {
-  const state = { puts: [], notesB64: Buffer.from(JSON.stringify(NOTES, null, 2) + '\n').toString('base64'), sha: 'sha_notes_1', shaSeq: 1 };
+  const state = { puts: [], notesB64: Buffer.from(JSON.stringify(NOTES, null, 2) + '\n').toString('base64'), sha: 'sha_notes_1', shaSeq: 1, failNote: '' };
   const CORS = {
     'access-control-allow-origin': '*',
     'access-control-allow-headers': '*',
@@ -174,17 +174,27 @@ async function main() {
   const page = await browser.newPage();
   await page.setViewport({ width: 1440, height: 900, deviceScaleFactor: 1 });
   const mock = makeMock();
-  const errors = { console: [], pageerr: [], failed: [] };
-  page.on('console', m => { if (m.type() === 'error') errors.console.push(m.text()); });
+  const errors = { console: [], pageerr: [], failed: [], sandboxBlocked: 0, expected404: 0 };
+  page.on('console', m => {
+    if (m.type() !== 'error') return;
+    const t = m.text();
+    if (/Blocked script execution.*sandboxed/i.test(t)) { errors.sandboxBlocked++; return; }
+    if (/Failed to load resource.*404/i.test(t)) { errors.expected404++; return; }
+    errors.console.push(t);
+  });
   page.on('pageerror', e => errors.pageerr.push(e.message));
   page.on('requestfailed', r => { if (/api\.github\.com/.test(r.url())) errors.failed.push(r.url() + ' ' + (r.failure() || {}).errorText); });
 
+  const noteHits = [];
+  page.on('response', r => { if (/\/notes\/note\d+\.html/.test(r.url())) noteHits.push({ url: r.url(), status: r.status() }); });
   await page.setRequestInterception(true);
   page.on('request', req => {
     const url = req.url();
     if (url.startsWith('https://api.github.com/')) {
       const r = mock.handle(url, req.method(), req.postData());
       req.respond(r);
+    } else if (mock.state.failNote && url.includes(mock.state.failNote)) {
+      req.respond({ status: 404, contentType: 'text/html', headers: { 'access-control-allow-origin': '*' }, body: 'Not Found' });
     } else {
       req.continue();
     }
@@ -374,9 +384,95 @@ async function main() {
   ok('⑧ 提交后只剩一个分组「数学」', s.groups.length === 1 && s.groups[0].cat === '数学' && s.noteRows === exp.total, s.groups.map(g => g.cat).join(','));
   await page.screenshot({ path: path.join(SHOTS, 'admin-after-bulk.png'), fullPage: true });
 
-  /* ---------- ⑨ 布局：无横向溢出 ---------- */
+  /* ---------- ⑧.5 正文预览抽屉 ---------- */
   await page.click('#bulkClear');
+  await sleep(120);
+  const noteHitsBefore = noteHits.length;
+  await page.click('#tbl tr.note-row[data-id="1"] button.t');
+  const vOpened = await waitUntil(() => page.evaluate(() => {
+    const v = document.getElementById('viewer');
+    const f = document.getElementById('viewerFrame');
+    return !v.hidden && v.classList.contains('open')
+      && /\/notes\/note1\.html\?v=/.test(f.src)
+      && document.getElementById('viewerLoading').hidden;
+  }), 8000);
+  ok('⑧.5 点书名打开预览：抽屉可见、iframe 载入 notes/note1.html、loading 已隐藏', vOpened);
+  const vs = await page.evaluate(() => {
+    const f = document.getElementById('viewerFrame');
+    let sameOriginAccess = 'n/a';
+    try { sameOriginAccess = f.contentDocument ? 'readable' : 'null'; } catch (e) { sameOriginAccess = 'blocked:' + e.name; }
+    return {
+      title: document.getElementById('viewerTitle').textContent,
+      meta: document.getElementById('viewerMeta').textContent,
+      src: f.getAttribute('src'),
+      sandbox: f.getAttribute('sandbox'),
+      sameOriginAccess,
+      bodyOverflow: document.body.style.overflow,
+      activeId: document.activeElement && document.activeElement.id
+    };
+  });
+  ok('⑧.5 抽屉标题 = 书名（含 ⑦ 的改名）', vs.title === '后台回归测试书名', vs.title);
+  ok('⑧.5 抽屉 meta 含分类/作者/评分/文件（⑦⑧ 之后：数学 · ★8.8）', /数学/.test(vs.meta) && /★ 8\.8/.test(vs.meta) && /notes\/note1\.html/.test(vs.meta), vs.meta);
+  ok('⑧.5 正文请求走带 ?v= 的地址且 200', /\/notes\/note1\.html\?v=\d+/.test(vs.src) && noteHits.length > noteHitsBefore && noteHits[noteHits.length - 1].status === 200, JSON.stringify(noteHits.slice(-1)));
+  ok('⑧.5 iframe 带空 sandbox（禁止脚本，正文拿不到令牌）', vs.sandbox === '', JSON.stringify(vs.sandbox));
+  ok('⑧.5 iframe 独立源（contentDocument 不可读）', vs.sameOriginAccess === 'null' || /^blocked/.test(vs.sameOriginAccess), vs.sameOriginAccess);
+  ok('⑧.5 打开时锁定页面滚动、焦点移到关闭按钮', vs.bodyOverflow === 'hidden' && vs.activeId === 'viewerClose', JSON.stringify({ o: vs.bodyOverflow, a: vs.activeId }));
+  await page.screenshot({ path: path.join(SHOTS, 'admin-viewer.png') });
+
+  // Esc 关闭
+  await page.keyboard.press('Escape');
+  await sleep(320);
+  let vClosed = await page.evaluate(() => ({
+    hidden: document.getElementById('viewer').hidden,
+    open: document.getElementById('viewer').classList.contains('open'),
+    overflow: document.body.style.overflow,
+    frameSrc: document.getElementById('viewerFrame').getAttribute('src')
+  }));
+  ok('⑧.5 Esc 关闭预览：抽屉隐藏、滚动恢复、iframe 复位', vClosed.hidden === true && vClosed.open === false && vClosed.overflow === '' && vClosed.frameSrc === 'about:blank', JSON.stringify(vClosed));
+
+  // 打开另一条，点遮罩关闭
+  await page.click('#tbl tr.note-row[data-id="2"] button.t');
+  await waitUntil(() => page.evaluate(() => document.getElementById('viewer').classList.contains('open') && document.getElementById('viewerLoading').hidden));
+  await page.mouse.click(16, 420);
+  await sleep(320);
+  vClosed = await page.evaluate(() => ({ hidden: document.getElementById('viewer').hidden, overflow: document.body.style.overflow }));
+  ok('⑧.5 点遮罩关闭预览', vClosed.hidden === true && vClosed.overflow === '', JSON.stringify(vClosed));
+
+  // 抽屉里点「编辑」→ 关预览、打开行内编辑
+  await page.click('#tbl tr.note-row[data-id="4"] button.t');
+  await waitUntil(() => page.evaluate(() => document.getElementById('viewer').classList.contains('open') && document.getElementById('viewerLoading').hidden));
+  await page.click('#viewerEdit');
+  await waitUntil(() => page.evaluate(() => !document.getElementById('e-title')));
+  await sleep(60);
+  const editFromViewer = await page.evaluate(() => {
+    const inp = document.getElementById('e-title');
+    return {
+      viewerHiddenSoon: document.getElementById('viewer').classList.contains('open'),
+      hasInput: !!inp,
+      value: inp ? inp.value : '',
+      focused: inp ? document.activeElement === inp : false
+    };
+  });
+  ok('⑧.5 抽屉点「编辑」→ 打开行内编辑并聚焦书名、带入原书名', editFromViewer.hasInput && editFromViewer.value === NOTES.find(n => n.id === '4').title && editFromViewer.focused === true, JSON.stringify(editFromViewer));
+  await waitUntil(() => page.evaluate(() => document.getElementById('viewer').hidden));
+  ok('⑧.5 抽屉随后完全隐藏', await page.evaluate(() => document.getElementById('viewer').hidden === true));
+  await page.click('button[data-act="cancel"]');
   await sleep(100);
+
+  // 正文缺失 → 错误提示，不崩
+  mock.state.failNote = '/notes/note2.html';
+  await page.click('#tbl tr.note-row[data-id="2"] button.t');
+  const errShown = await waitUntil(() => page.evaluate(() => {
+    const e = document.getElementById('viewerError');
+    return !e.hidden && /正文载入失败/.test(e.textContent);
+  }), 6000);
+  const errText = await page.evaluate(() => document.getElementById('viewerError').textContent);
+  ok('⑧.5 正文 404 → 抽屉内显示「正文载入失败」提示', errShown && /HTTP 404/.test(errText), errText);
+  await page.click('#viewerClose');
+  await sleep(300);
+  mock.state.failNote = '';
+
+  /* ---------- ⑨ 布局：无横向溢出 ---------- */
   const desk = await page.evaluate(() => ({ sw: document.documentElement.scrollWidth, iw: window.innerWidth }));
   ok('⑨ 桌面 1440：无横向溢出', desk.sw <= desk.iw, JSON.stringify(desk));
   await page.setViewport({ width: 390, height: 844, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
@@ -387,10 +483,32 @@ async function main() {
   });
   ok('⑨ 移动 390：页面无横向溢出', mob.sw <= mob.iw, JSON.stringify(mob));
   ok('⑨ 移动 390：表格无需横向滚动（操作/评分列都在屏内）', mob.twSw <= mob.twCw + 1, JSON.stringify({ twSw: mob.twSw, twCw: mob.twCw }));
+  if (mob.twSw > mob.twCw + 1) {
+    const diag = await page.evaluate(() => {
+      const tw = document.querySelector('.tablewrap');
+      const right = tw.getBoundingClientRect().right;
+      const wide = [...tw.querySelectorAll('*')].filter(el => el.getBoundingClientRect().right > right + 1).slice(0, 10)
+        .map(el => el.tagName + '.' + (el.className || '') + ' w=' + Math.round(el.getBoundingClientRect().width) + ' r=' + Math.round(el.getBoundingClientRect().right) + ' txt=' + (el.textContent || '').replace(/\s+/g, ' ').slice(0, 26));
+      const tbl = document.querySelector('#tbl');
+      return { tblW: Math.round(tbl.getBoundingClientRect().width), right: Math.round(right), wide };
+    });
+    console.log('DIAG', JSON.stringify(diag, null, 1));
+  }
   await page.screenshot({ path: path.join(SHOTS, 'admin-mobile-top.png') });
   await page.evaluate(() => { const el = document.querySelector('.list-card'); if (el) window.scrollTo(0, el.getBoundingClientRect().top + window.scrollY - 8); });
   await sleep(120);
   await page.screenshot({ path: path.join(SHOTS, 'admin-mobile-table.png') });
+  await page.evaluate(() => document.querySelector('#tbl tr.note-row[data-id="1"] button.t').click());
+  await waitUntil(() => page.evaluate(() => document.getElementById('viewer').classList.contains('open') && document.getElementById('viewerLoading').hidden), 8000);
+  const vw = await page.evaluate(() => {
+    const panel = document.querySelector('.viewer-panel').getBoundingClientRect();
+    const frame = document.getElementById('viewerFrame').getBoundingClientRect();
+    return { panelW: Math.round(panel.width), frameW: Math.round(frame.width), sw: document.documentElement.scrollWidth, iw: window.innerWidth };
+  });
+  ok('⑨ 移动端预览抽屉全屏、无横向溢出', vw.panelW === vw.iw && vw.sw <= vw.iw, JSON.stringify(vw));
+  await page.screenshot({ path: path.join(SHOTS, 'admin-viewer-mobile.png') });
+  await page.click('#viewerClose');
+  await sleep(320);
   await page.screenshot({ path: path.join(SHOTS, 'admin-mobile.png'), fullPage: true });
 
   /* 断开后授权页移动端截图 */
@@ -403,6 +521,8 @@ async function main() {
 
   /* ---------- ⑩ 控制台 ---------- */
   ok('⑩ 无 JS 报错 / 无 api 请求失败', errors.console.length === 0 && errors.pageerr.length === 0 && errors.failed.length === 0, JSON.stringify(errors));
+  ok('⑩ 正文内联脚本确实被 sandbox 拦截（不再执行）', errors.sandboxBlocked > 0, 'blocked=' + errors.sandboxBlocked);
+  ok('⑩ 404 只来自故障注入那一次', errors.expected404 === 1, '404=' + errors.expected404);
 
   await browser.close();
   const pass = results.filter(Boolean).length;
