@@ -56,6 +56,10 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 if (!existsSync(SHOTS)) mkdirSync(SHOTS, { recursive: true });
 
 const NOTES = JSON.parse(readFileSync(path.resolve('notes.json'), 'utf8'));
+/* 后台单文件源码：用于 BUG-8 的静态类名冲突检查（.cat-card 只能有一套独立规则） */
+const ADMIN_SRC = readFileSync(path.resolve('admin/index.html'), 'utf8');
+/* 去掉注释后的 <style> 内容：静态类名冲突检查只看真实生效的规则，不被注释里的示例文字干扰 */
+const ADMIN_CSS = ((ADMIN_SRC.match(/<style>([\s\S]*?)<\/style>/) || ['', ''])[1]).replace(/\/\*[\s\S]*?\*\//g, '');
 const CAT_ORDER = ['AI与科技', '数学', '政治与经济', '社会与文化', '组织与管理', '商业与市场', '认知与心理', '通识与科普', '金融与财务', '其他'];
 const GH_BLOB_BASE = 'https://github.com/jhonx12138-create/html-notes-preview/blob/main/notes/';
 
@@ -401,6 +405,33 @@ async function snapshot(page) {
         avg: (el.querySelector('.cc-avg') || {}).textContent || '',
         foot: el.querySelector('.cc-foot').textContent
       })),
+      /* BUG-8 回归：分类汇总卡的可见性（弹窗容器曾复用 .cat-card，把卡片的 opacity 覆盖成 0） */
+      cardVis: q('#catGrid .cat-card').map(el => {
+        const cs = getComputedStyle(el);
+        const r = el.getBoundingClientRect();
+        return {
+          cat: el.getAttribute('data-cat'),
+          opacity: cs.opacity,
+          visibility: cs.visibility,
+          display: cs.display,
+          transform: cs.transform,
+          w: Math.round(r.width),
+          h: Math.round(r.height)
+        };
+      }),
+      /* BUG-8 回归：分类管理弹窗容器必须用独立类名，不得复用 .cat-card */
+      catModalCard: (() => {
+        const m = document.getElementById('catModal');
+        if (!m) return null;
+        const inner = m.querySelector('.cat-modal-card');
+        const legacy = m.querySelector('.cat-card');
+        return {
+          hasModalCard: !!inner,
+          hasLegacy: !!legacy,
+          cls: inner ? inner.className : '',
+          siblings: inner && inner.parentElement ? inner.parentElement.children.length : 0
+        };
+      })(),
       groups: q('#tbl tbody.group').map(tb => ({
         cat: tb.getAttribute('data-cat'),
         name: tb.querySelector('.g-name').textContent,
@@ -750,7 +781,32 @@ async function main() {
   }
   ok('③ 每张分类卡的本数 / 均分 / 待补评分与数据一致', cardOk, cardBad);
   ok('③ 本数合计 = 书目总数', s.cards.reduce((a, c) => a + Number(c.count), 0) === exp.total);
+  /* BUG-8 回归：v1.4 分类管理弹窗容器误用 .cat-card，把汇总卡盖成 opacity:0（区块整片空白） */
+  const badVis = s.cardVis.filter(v => v.opacity !== '1' || v.visibility !== 'visible' || v.display !== 'flex' || v.w < 150 || v.h < 60);
+  ok('③ BUG-8 分类汇总卡真实可见：每张 computed opacity=1 / display=flex / 尺寸 ≥150×60（' + s.cardVis.length + ' 张）',
+    s.cardVis.length === exp.catCount && badVis.length === 0, JSON.stringify(badVis.slice(0, 3)));
+  ok('③ BUG-8 分类管理弹窗容器用独立类名 .cat-modal-card，不复用 .cat-card',
+    !!s.catModalCard && s.catModalCard.hasModalCard === true && s.catModalCard.hasLegacy === false && /cat-modal-card/.test(s.catModalCard.cls),
+    JSON.stringify(s.catModalCard));
+  const bareCatCardBlocks = [...ADMIN_CSS.matchAll(/^\s*\.cat-card\s*\{([^}]*)\}/gm)].map(m => m[1]);
+  const bareModalCardBlocks = [...ADMIN_CSS.matchAll(/^\s*\.cat-modal-card\s*\{([^}]*)\}/gm)].map(m => m[1]);
+  /* #catModal 那段 markup（到 #pubModal 之前）：容器必须是 .cat-modal-card，不能出现 .cat-card */
+  const catModalHtml = (() => {
+    const i = ADMIN_SRC.indexOf('id="catModal"');
+    if (i < 0) return '';
+    const j = ADMIN_SRC.indexOf('id="pubModal"', i);
+    return ADMIN_SRC.slice(i, j > i ? j : i + 2000);
+  })();
+  ok('③ BUG-8 样式表静态检查：.cat-card 只剩汇总卡 1 条规则且不含 opacity / max-height（弹窗样式不再落在它身上），弹窗容器 .cat-modal-card 独立定义',
+    bareCatCardBlocks.length === 1
+    && !/opacity\s*:|max-height/.test(bareCatCardBlocks[0])
+    && bareModalCardBlocks.length >= 1 && bareModalCardBlocks.some(b => /opacity\s*:\s*0/.test(b))
+    && /class="cat-modal-card"/.test(catModalHtml)
+    && !/class="cat-card"/.test(catModalHtml)
+    && !/#catModal[^{]*\.cat-card\b/.test(ADMIN_CSS),
+    `cat-card=${bareCatCardBlocks.length} modal=${bareModalCardBlocks.length} modalMarkup=${/class="cat-modal-card"/.test(catModalHtml)} legacyMarkup=${/class="cat-card"/.test(catModalHtml)} legacySel=${/#catModal[^{]*\.cat-card\b/.test(ADMIN_CSS)}`);
   await page.screenshot({ path: path.join(SHOTS, 'admin-desktop-top.png') });
+  await page.screenshot({ path: path.join(SHOTS, 'admin-v14-catgrid-visible.png') });
   await page.screenshot({ path: path.join(SHOTS, 'admin-desktop.png'), fullPage: true });
 
   /* ---------- ④ 分组列表 ---------- */
@@ -2043,12 +2099,17 @@ async function main() {
     await sleep(340);
     let cm = await pageC.evaluate(() => {
       const m = document.getElementById('catModal');
+      const cardEl = m.querySelector('.cat-modal-card');
+      const rect = cardEl ? cardEl.getBoundingClientRect() : { width: 0, height: 0 };
       return {
         hidden: m.hidden,
         open: m.classList.contains('open'),
         overflow: document.body.style.overflow,
-        role: m.querySelector('.cat-card') ? m.getAttribute('role') : '',
+        role: cardEl ? m.getAttribute('role') : '',
         ariaModal: m.getAttribute('aria-modal'),
+        cardOpacity: cardEl ? getComputedStyle(cardEl).opacity : '',
+        cardW: Math.round(rect.width), cardH: Math.round(rect.height),
+        legacyCardInModal: !!m.querySelector('.cat-card'),
         rows: document.querySelectorAll('#catList .cat-row').length,
         sub: document.getElementById('catSub').textContent,
         activeId: document.activeElement && document.activeElement.id
@@ -2057,6 +2118,9 @@ async function main() {
     ok('㉘ 点「分类管理」→ 弹窗打开、锁滚动、role=dialog/aria-modal、焦点到关闭按钮',
       cm.hidden === false && cm.open === true && cm.overflow === 'hidden' && cm.role === 'dialog' && cm.ariaModal === 'true' && cm.activeId === 'catClose',
       JSON.stringify(cm));
+    ok('㉘ BUG-8 弹窗打开后容器 .cat-modal-card 可见（opacity=1、尺寸正常）、内部无 .cat-card 残留',
+      cm.cardOpacity === '1' && cm.cardW >= 300 && cm.cardH >= 200 && cm.legacyCardInModal === false,
+      JSON.stringify({ o: cm.cardOpacity, w: cm.cardW, h: cm.cardH, legacy: cm.legacyCardInModal }));
     ok('㉘ 分类行数 = 分类数 ' + exp.cats.length + '，副标题带分类数/本数',
       cm.rows === exp.cats.length && cm.sub.includes(exp.cats.length + ' 个分类') && cm.sub.includes(exp.total + ' 本书'), cm.sub);
     await pageC.screenshot({ path: path.join(SHOTS, 'admin-v14-cat-modal.png') });
@@ -2211,11 +2275,12 @@ async function main() {
     await clickIn(pageC, '#catManageBtn');
     await sleep(340);
     const cmMob = await pageC.evaluate(() => {
-      const card = document.querySelector('#catModal .cat-card').getBoundingClientRect();
-      return { cardW: Math.round(card.width), iw: window.innerWidth, sw: document.documentElement.scrollWidth, overflow: document.body.style.overflow, rows: document.querySelectorAll('#catList .cat-row').length };
+      const el = document.querySelector('#catModal .cat-modal-card');
+      const card = el.getBoundingClientRect();
+      return { cardW: Math.round(card.width), opacity: getComputedStyle(el).opacity, iw: window.innerWidth, sw: document.documentElement.scrollWidth, overflow: document.body.style.overflow, rows: document.querySelectorAll('#catList .cat-row').length };
     });
     ok('㉘ 移动 390：分类管理弹窗全屏、无横向溢出、列表行完整',
-      cmMob.cardW === cmMob.iw && cmMob.iw === 390 && cmMob.sw <= cmMob.iw && cmMob.overflow === 'hidden' && cmMob.rows === exp.cats.length - 1,
+      cmMob.cardW === cmMob.iw && cmMob.iw === 390 && cmMob.sw <= cmMob.iw && cmMob.overflow === 'hidden' && cmMob.rows === exp.cats.length - 1 && cmMob.opacity === '1',
       JSON.stringify(cmMob));
     await pageC.screenshot({ path: path.join(SHOTS, 'admin-v14-cat-modal-mobile.png') });
     await pageC.keyboard.press('Escape');

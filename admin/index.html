@@ -38,6 +38,8 @@
 
    分类管理（v1.4）：#catManageBtn 打开 #catModal，列出每个分类的本数 / 均分，
    支持重命名（改名到新名）与合并（改成已有分类名），一次 PUT notes.json 提交。
+   类名约束：#catModal 的弹窗容器是 .cat-modal-card，不许复用主页面汇总卡的 .cat-card
+   —— 两者同名时弹窗的 opacity:0 / transform 会把整个分类汇总区盖成透明（区块空白）。
 
    设计约束（安全）：没有 token 时不请求、不预置任何书目数据。
    页面本身是公开的（GitHub Pages 没有访问控制），所以数据只在
@@ -590,7 +592,8 @@ button.audit-item:hover:not(:disabled) { border-color: #E6C9BF; background: #FFF
   -webkit-backdrop-filter: blur(3px); backdrop-filter: blur(3px);
   opacity: 0; transition: opacity .2s ease;
 }
-.cat-card {
+/* 容器类名独立：.cat-card 是主页面分类汇总卡，同名会把汇总卡 opacity 覆盖成 0 */
+.cat-modal-card {
   position: relative; width: min(580px, 100%); max-height: 88vh; overflow: hidden;
   display: flex; flex-direction: column; background: var(--card);
   border: 1px solid var(--line); border-radius: 18px;
@@ -599,7 +602,7 @@ button.audit-item:hover:not(:disabled) { border-color: #E6C9BF; background: #FFF
   transition: transform .22s cubic-bezier(.2,.7,.2,1), opacity .2s ease;
 }
 #catModal.open .cat-backdrop { opacity: 1; }
-#catModal.open .cat-card { transform: none; opacity: 1; }
+#catModal.open .cat-modal-card { transform: none; opacity: 1; }
 .cat-head { display: flex; align-items: flex-start; gap: 12px; flex-shrink: 0; padding: 17px 20px 14px; border-bottom: 1px solid var(--line); }
 .cat-head .ch-main { min-width: 0; flex: 1; }
 .cat-head h3 { font-family: var(--serif); font-size: 17px; font-weight: 700; letter-spacing: .3px; }
@@ -685,7 +688,7 @@ button.audit-item:hover:not(:disabled) { border-color: #E6C9BF; background: #FFF
   .pub-foot { padding: 12px 16px 14px; }
   .pub-foot .note { flex-basis: 100%; }
   #catModal { padding: 0; align-items: stretch; }
-  .cat-card { width: 100%; max-height: 100%; height: 100%; border-radius: 0; border: 0; }
+  .cat-modal-card { width: 100%; max-height: 100%; height: 100%; border-radius: 0; border: 0; }
   .cat-head { padding: 14px 16px 12px; }
   .cat-body { padding: 12px 16px 18px; }
 }
@@ -836,7 +839,7 @@ button.audit-item:hover:not(:disabled) { border-color: #E6C9BF; background: #FFF
 <!-- 分类管理弹窗：改名 / 合并（写回 notes.json） -->
 <div id="catModal" hidden role="dialog" aria-modal="true" aria-labelledby="catHeadTitle">
   <div class="cat-backdrop" id="catBackdrop"></div>
-  <div class="cat-card">
+  <div class="cat-modal-card">
     <header class="cat-head">
       <div class="ch-main">
         <h3 id="catHeadTitle">分类管理</h3>
