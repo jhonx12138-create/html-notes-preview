@@ -95,6 +95,13 @@ const exp = (() => {
   };
 })();
 
+/* 当前 notes.json 的规模与下一个可用 id（数据会随线上发布增长，断言不写死 76/77/78） */
+const TOTAL0 = NOTES.length;
+const NEXT0 = String(nextNoteIdOf(NOTES, NOTES.map(n => String(n.file || '').split('/').pop()).filter(Boolean)));
+const NEXT1 = String(Number(NEXT0) + 1);
+const ORPHAN = 'note' + NEXT0 + '.html';
+const AFTER_ORPHAN = String(Number(NEXT0) + 1);
+
 /* ---------- 体检期望值（独立重算，与页面实现无关） ---------- */
 const AUDIT_ORDER = [
   { key: 'rating', name: '缺评分' },
@@ -582,11 +589,12 @@ async function main() {
   let as = await auditSnap(page);
   ok('⑪ 连接后「数据体检」条可见', as.hidden === false && as.isButton === true, JSON.stringify({ hidden: as.hidden, tag: as.isButton }));
   ok('⑪ 体检条不在 #stats 里，#stats .stat 仍恰好 4 个', as.inStats === false && as.statCount === 4, `inStats=${as.inStats} stat=${as.statCount}`);
-  ok('⑪ 真实数据独立重算：缺评分 12 · 未知作者 6 · 合计 18',
-    expAudit0.buckets.rating.length === 12 && expAudit0.buckets.author.length === 6 && expAudit0.total === 18,
-    `${expAudit0.buckets.rating.length}/${expAudit0.buckets.author.length}/${expAudit0.total}`);
+  const hlR0 = expAudit0.buckets.rating.length, hlA0 = expAudit0.buckets.author.length;
+  ok(`⑪ 真实数据独立重算：缺评分 ${hlR0} · 未知作者 ${hlA0} · 合计 ${hlR0 + hlA0}（且仅有这两类问题）`,
+    expAudit0.groups.every(g => g.key === 'rating' || g.key === 'author') && expAudit0.total === hlR0 + hlA0 && hlR0 > 0 && hlA0 > 0,
+    `${hlR0}/${hlA0}/${expAudit0.total}`);
   ok('⑪ 体检状态文案与计数一致', as.state === '发现 ' + expAudit0.total + ' 项待整理', as.state);
-  ok('⑪ 体检明细只报缺评分/未知作者（无缺正文、无孤儿等误报）', as.sum === '缺评分 12 · 未知作者 6' && as.sum === expAudit0.sumText, as.sum);
+  ok('⑪ 体检明细只报缺评分/未知作者（无缺正文、无孤儿等误报）', as.sum === `缺评分 ${hlR0} · 未知作者 ${hlA0}` && as.sum === expAudit0.sumText, as.sum);
   ok('⑪ 文件清单已读取 → 降级提示隐藏、非「全部通过」态', as.noteHidden === true && as.ok === false, JSON.stringify({ note: as.noteHidden, ok: as.ok }));
 
   /* ---------- ⑫ 数据体检抽屉 ---------- */
@@ -598,10 +606,10 @@ async function main() {
     as.drawerHidden === false && as.drawerOpen === true && as.bodyOverflow === 'hidden'
     && as.panelRole === 'dialog' && as.panelModal === 'true' && as.panelLabelledby === 'auditHeadTitle',
     JSON.stringify({ h: as.drawerHidden, o: as.drawerOpen, ov: as.bodyOverflow, r: as.panelRole, m: as.panelModal, l: as.panelLabelledby }));
-  ok('⑫ 抽屉分组 = 2 组、条目 = 18 条（缺评分:12 · 未知作者:6）',
-    as.groups.length === 2 && as.itemTotal === 18 && as.groups.map(g => g.name + ':' + g.pill).join(',') === '缺评分:12,未知作者:6',
+  ok(`⑫ 抽屉分组 = 2 组、条目 = ${expAudit0.total} 条（缺评分:${hlR0} · 未知作者:${hlA0}）`,
+    as.groups.length === 2 && as.itemTotal === expAudit0.total && as.groups.map(g => g.name + ':' + g.pill).join(',') === `缺评分:${hlR0},未知作者:${hlA0}`,
     `groups=${as.groups.map(g => g.name + ':' + g.pill).join(',')} items=${as.itemTotal}`);
-  ok('⑫ 抽屉副标题与计数一致', as.drawerSub === '共 18 项待整理', as.drawerSub);
+  ok('⑫ 抽屉副标题与计数一致', as.drawerSub === '共 ' + expAudit0.total + ' 项待整理', as.drawerSub);
   ok('⑫ 打开时焦点落在关闭按钮', as.activeId === 'auditClose', as.activeId);
   await page.screenshot({ path: path.join(SHOTS, 'admin-v13-audit-drawer-desktop.png') });
 
@@ -875,7 +883,7 @@ async function main() {
   await waitUntil(() => mock.state.puts.length > puts2);
   await sleep(250);
   const put2 = mock.state.puts[puts2];
-  ok('⑧ 批量改分类发出 PUT', !!put2 && /批量把 76 本书移到「数学」/.test(put2.message), put2 ? put2.message : 'no put');
+  ok('⑧ 批量改分类发出 PUT', !!put2 && put2.message.includes('批量把 ' + exp.total + ' 本书移到「数学」'), put2 ? put2.message : 'no put');
   let put2Json = null;
   try { put2Json = JSON.parse(Buffer.from(put2.content, 'base64').toString('utf8')); } catch (_) { }
   ok('⑧ 提交内容全部归到「数学」', put2Json && put2Json.every(n => n.category === '数学'));
@@ -1041,8 +1049,8 @@ async function main() {
   const reconnected = await connect(page);
   ok('⑬ 重新连接成功（列表回来）', reconnected === true);
   const repoNotesAtReconnect = JSON.parse(mock.state.files.get('notes.json'));
-  ok('⑬ 重连后仓库 notes.json 来自虚拟仓库（76 条，含 ⑦⑧ 的改动）',
-    repoNotesAtReconnect.length === 76 && repoNotesAtReconnect.find(n => n.id === '1').title === '后台回归测试书名'
+  ok('⑬ 重连后仓库 notes.json 来自虚拟仓库（' + exp.total + ' 条，含 ⑦⑧ 的改动）',
+    repoNotesAtReconnect.length === exp.total && repoNotesAtReconnect.find(n => n.id === '1').title === '后台回归测试书名'
     && repoNotesAtReconnect.every(n => n.category === '数学'),
     `len=${repoNotesAtReconnect.length}`);
 
@@ -1088,8 +1096,9 @@ async function main() {
   ok('⑬ 发布模式：元数据区可见、替换信息隐藏、「发布并提交」按钮可用',
     pub0.metaHidden === false && pub0.repHidden === true && pub0.submitText === '发布并提交' && pub0.submitDisabled === false && pub0.dupHidden === true,
     JSON.stringify({ m: pub0.metaHidden, r: pub0.repHidden, t: pub0.submitText, d: pub0.submitDisabled }));
-  ok('⑬ 信息行给出新 ID = ' + expectNextId + ' 与路径 notes/note' + expectNextId + '.html',
-    expectNextId === 78 && /新 ID\s*78/.test(pub0.info) && /notes\/note78\.html/.test(pub0.info), pub0.info);
+  const ID1 = String(expectNextId), ID2 = String(Number(ID1) + 1);
+  ok('⑬ 信息行给出新 ID = ' + ID1 + ' 与路径 notes/note' + ID1 + '.html',
+    ID1 === NEXT0 && new RegExp('新 ID\\s*' + ID1).test(pub0.info) && pub0.info.includes('notes/note' + ID1 + '.html'), pub0.info);
   ok('⑬ 打开时焦点落在书名输入框', pub0.activeId === 'pubTitle', pub0.activeId);
 
   // 选文件：无 <title> 的 HTML → 回退 <h1>
@@ -1165,27 +1174,27 @@ async function main() {
   const cmt1 = mock.state.commits[commitsBefore1];
   ok('⑬ 提交信息 = 「admin: 发布《新书 & 测试 副标题》」', cmt1 && cmt1.message === 'admin: 发布《新书 & 测试 副标题》', cmt1 ? cmt1.message : 'none');
   const paths1 = (cmt1 ? cmt1.entries : []).map(e => e.path).sort();
-  ok('⑬ 同一提交的 tree 恰好 = notes/note78.html + notes.json',
-    JSON.stringify(paths1) === JSON.stringify(['notes.json', 'notes/note78.html']), JSON.stringify(paths1));
+  ok('⑬ 同一提交的 tree 恰好 = notes/note' + ID1 + '.html + notes.json',
+    JSON.stringify(paths1) === JSON.stringify(['notes.json', 'notes/note' + ID1 + '.html']), JSON.stringify(paths1));
   const repoNotes1 = JSON.parse(mock.state.files.get('notes.json'));
-  ok('⑬ 仓库 notes.json 变成 77 条', repoNotes1.length === 77, String(repoNotes1.length));
-  const newEntry1 = repoNotes1.find(n => n.id === '78');
+  ok('⑬ 仓库 notes.json 变成 ' + (TOTAL0 + 1) + ' 条', repoNotes1.length === TOTAL0 + 1, String(repoNotes1.length));
+  const newEntry1 = repoNotes1.find(n => n.id === ID1);
   ok('⑬ 新条目字段顺序 = id,title,file,date,category,author（空评分不带 rating key）',
     !!newEntry1 && JSON.stringify(Object.keys(newEntry1)) === JSON.stringify(['id', 'title', 'file', 'date', 'category', 'author']),
     newEntry1 ? JSON.stringify(Object.keys(newEntry1)) : 'none');
   ok('⑬ 新条目取值正确（id 字符串 / 空作者→未知作者 / 路径 / 分类 / 日期）',
-    !!newEntry1 && newEntry1.id === '78' && typeof newEntry1.id === 'string' && newEntry1.author === '未知作者'
-    && newEntry1.file === 'notes/note78.html' && newEntry1.category === '认知与心理' && newEntry1.date === today
+    !!newEntry1 && newEntry1.id === ID1 && typeof newEntry1.id === 'string' && newEntry1.author === '未知作者'
+    && newEntry1.file === 'notes/note' + ID1 + '.html' && newEntry1.category === '认知与心理' && newEntry1.date === today
     && newEntry1.title === '新书 & 测试 副标题' && !('rating' in newEntry1),
     JSON.stringify(newEntry1));
-  ok('⑬ notes.json 仍按 id 升序（末尾是 78）',
-    repoNotes1.every((n, i) => i === 0 || Number(repoNotes1[i - 1].id) < Number(n.id)) && String(repoNotes1[repoNotes1.length - 1].id) === '78',
+  ok('⑬ notes.json 仍按 id 升序（末尾是 ' + ID1 + '）',
+    repoNotes1.every((n, i) => i === 0 || Number(repoNotes1[i - 1].id) < Number(n.id)) && String(repoNotes1[repoNotes1.length - 1].id) === ID1,
     repoNotes1.slice(-3).map(n => n.id).join(','));
-  ok('⑬ 虚拟仓库里真有 notes/note78.html 且内容 = 上传的正文',
-    mock.state.files.get('notes/note78.html') === readFileSync(F_BOOK78, 'utf8'));
+  ok('⑬ 虚拟仓库里真有 notes/note' + ID1 + '.html 且内容 = 上传的正文',
+    mock.state.files.get('notes/note' + ID1 + '.html') === readFileSync(F_BOOK78, 'utf8'));
   const s1 = await snapshot(page);
-  ok('⑬ UI 刷新为 77 行、计数文案「共 77 本」',
-    s1.noteRows === 77 && s1.countInfo === '共 77 本', `${s1.noteRows} / ${s1.countInfo}`);
+  ok('⑬ UI 刷新为 ' + (TOTAL0 + 1) + ' 行、计数文案一致',
+    s1.noteRows === TOTAL0 + 1 && s1.countInfo === '共 ' + (TOTAL0 + 1) + ' 本', `${s1.noteRows} / ${s1.countInfo}`);
   ok('⑬ 新书出现在对应分组（认知与心理 1 本）',
     s1.groups.some(g => g.cat === '认知与心理' && g.noteRows === 1), s1.groups.map(g => g.cat + ':' + g.noteRows).join(','));
   ok('⑬ 发布后 toast 带 commit sha 前 7 位',
@@ -1207,7 +1216,7 @@ async function main() {
   await waitUntil(() => page.evaluate(() => document.getElementById('pubTitle').value === '只有大标题 的书'), 6000);
   await sleep(120);
   const info2 = await page.evaluate(() => document.getElementById('pubInfo').textContent);
-  ok('⑬ 第 2 本的新 ID = 79（78 已被占用）', /新 ID\s*79/.test(info2) && /notes\/note79\.html/.test(info2), info2);
+  ok('⑬ 第 2 本的新 ID = ' + ID2 + '（' + ID1 + ' 已被占用）', new RegExp('新 ID\\s*' + ID2).test(info2) && info2.includes('notes/note' + ID2 + '.html'), info2);
   await page.evaluate(() => {
     document.getElementById('pubAuthor').value = 'QA 机器人';
     document.getElementById('pubCategory').value = '认知与心理';
@@ -1219,15 +1228,15 @@ async function main() {
   await waitUntil(() => page.evaluate(() => document.getElementById('pubModal').hidden), 5000);
   await sleep(200);
   const repoNotes2 = JSON.parse(mock.state.files.get('notes.json'));
-  const newEntry2 = repoNotes2.find(n => n.id === '79');
-  ok('⑬ 带评分发布：78 → 78 条，新条目字段顺序 rating 在最后', repoNotes2.length === 78, String(repoNotes2.length));
+  const newEntry2 = repoNotes2.find(n => n.id === ID2);
+  ok('⑬ 带评分发布：' + (TOTAL0 + 1) + ' → ' + (TOTAL0 + 2) + ' 条，新条目字段顺序 rating 在最后', repoNotes2.length === TOTAL0 + 2, String(repoNotes2.length));
   ok('⑬ 带评分发布：rating 写成字符串 "9.1"、作者保存为 QA 机器人',
     !!newEntry2 && JSON.stringify(Object.keys(newEntry2)) === JSON.stringify(['id', 'title', 'file', 'date', 'category', 'author', 'rating'])
     && newEntry2.rating === '9.1' && typeof newEntry2.rating === 'string' && newEntry2.author === 'QA 机器人',
     newEntry2 ? JSON.stringify(newEntry2) : 'none');
   const s2 = await snapshot(page);
-  ok('⑬ 第 2 本发布后 UI = 78 行、字段落盘路径 notes/note79.html',
-    s2.noteRows === 78 && newEntry2.file === 'notes/note79.html' && mock.state.files.has('notes/note79.html'),
+  ok('⑬ 第 2 本发布后 UI = ' + (TOTAL0 + 2) + ' 行、字段落盘路径 notes/note' + ID2 + '.html',
+    s2.noteRows === TOTAL0 + 2 && newEntry2.file === 'notes/note' + ID2 + '.html' && mock.state.files.has('notes/note' + ID2 + '.html'),
     `${s2.noteRows} / ${newEntry2 ? newEntry2.file : 'none'}`);
 
   /* ---------- ⑭ 替换正文 ---------- */
@@ -1289,8 +1298,8 @@ async function main() {
   ok('⑭ notes.json 完全没变（替换不动书目信息）',
     mock.state.files.get('notes.json') === notesJsonBeforeRep);
   const s3 = await snapshot(page);
-  ok('⑭ 替换后 UI 仍 78 行、编辑态已收起',
-    s3.noteRows === 78 && await page.evaluate(() => !document.getElementById('e-title')), String(s3.noteRows));
+  ok('⑭ 替换后 UI 仍 ' + (TOTAL0 + 2) + ' 行、编辑态已收起',
+    s3.noteRows === TOTAL0 + 2 && await page.evaluate(() => !document.getElementById('e-title')), String(s3.noteRows));
   ok('⑭ 替换后 toast 带 commit sha 前 7 位',
     /已替换《.+》正文/.test(toastRep) && toastRep.includes(cmtRep.sha.slice(0, 7)), toastRep);
 
@@ -1344,8 +1353,8 @@ async function main() {
     && cmtRep2.message === 'admin: 替换《' + dupNote.title + '》的正文',
     JSON.stringify({ p: cmtRep2.entries.map(e => e.path), m: cmtRep2.message }));
   const repoNotesAfter = JSON.parse(mock.state.files.get('notes.json'));
-  ok('⑭ 两次替换后 notes.json 仍是 78 条（条目字段没被改）',
-    repoNotesAfter.length === 78 && repoNotesAfter.find(n => n.id === '1').title === '后台回归测试书名',
+  ok('⑭ 两次替换后 notes.json 仍是 ' + (TOTAL0 + 2) + ' 条（条目字段没被改）',
+    repoNotesAfter.length === TOTAL0 + 2 && repoNotesAfter.find(n => n.id === '1').title === '后台回归测试书名',
     String(repoNotesAfter.length));
 
   /* ---------- ⑮ 数据体检：构造数据集（8 类规则） ---------- */
@@ -1498,8 +1507,8 @@ async function main() {
     JSON.stringify(p2b.errs));
   await page2b.close();
 
-  /* ---------- ⑰ 新 ID 避撞（孤儿 notes/note78.html） ---------- */
-  const mock3 = makeMock({ notes: NOTES, extraFiles: ['note78.html'] });
+  /* ---------- ⑰ 新 ID 避撞（孤儿 notes/noteN.html） ---------- */
+  const mock3 = makeMock({ notes: NOTES, extraFiles: [ORPHAN] });
   const p3 = await openPage(browser, mock3);
   const page3 = p3.page;
   await page3.goto(BASE, { waitUntil: 'domcontentloaded' });
@@ -1507,8 +1516,8 @@ async function main() {
   await connect(page3);
   const exp3 = auditOf(NOTES, mock3.repoFiles());
   const as3 = await auditSnap(page3);
-  ok('⑰ 未被引用的 notes/note78.html 被体检报为孤儿正文',
-    exp3.buckets.orphan.length === 1 && /孤儿正文 1/.test(as3.sum) && nextNoteIdOf(NOTES, mock3.repoFiles()) === 79,
+  ok('⑰ 未被引用的 notes/' + ORPHAN + ' 被体检报为孤儿正文',
+    exp3.buckets.orphan.length === 1 && /孤儿正文 1/.test(as3.sum) && String(nextNoteIdOf(NOTES, mock3.repoFiles())) === AFTER_ORPHAN,
     `${as3.sum} | next=${nextNoteIdOf(NOTES, mock3.repoFiles())}`);
   await clickIn(page3, '#uploadBtn');
   await sleep(360);
@@ -1516,8 +1525,8 @@ async function main() {
     info: document.getElementById('pubInfo').textContent,
     metaHidden: document.getElementById('pubMeta').hidden
   }));
-  ok('⑰ 预置孤儿 note78.html → 新 ID 避撞为 79（notes/note79.html）',
-    /新 ID\s*79/.test(info3.info) && /notes\/note79\.html/.test(info3.info) && !/note78/.test(info3.info),
+  ok('⑰ 预置孤儿 ' + ORPHAN + ' → 新 ID 避撞为 ' + AFTER_ORPHAN + '（notes/note' + AFTER_ORPHAN + '.html）',
+    new RegExp('新 ID\\s*' + AFTER_ORPHAN).test(info3.info) && info3.info.includes('notes/note' + AFTER_ORPHAN + '.html') && !info3.info.includes(ORPHAN),
     info3.info);
   await page3.keyboard.press('Escape');
   await sleep(320);
@@ -1715,7 +1724,7 @@ async function main() {
     const F78 = tmpFile('b78.html', '<!doctype html><html><head><meta charset="utf-8"><title>' + NEWTITLE + '</title></head><body>new</body></html>');
 
     // (a) 弹窗打开时清单 404 → 打开后目录恢复可读 → 提交必须落到 note79
-    const mockB2a = makeMock({ notes: NOTES, extraFiles: ['note78.html'], notesDirStatus: 404 });
+    const mockB2a = makeMock({ notes: NOTES, extraFiles: [ORPHAN], notesDirStatus: 404 });
     const pB2a = await openPage(browser, mockB2a);
     const pageB2a = pB2a.page;
     await pageB2a.goto(BASE, { waitUntil: 'domcontentloaded' });
@@ -1732,19 +1741,19 @@ async function main() {
     const doneA = await waitUntil(() => mockB2a.state.commits.length > c0a, 10000);
     await sleep(420);
     const cmtA = mockB2a.state.commits[c0a];
-    ok('㉒ 清单恢复后提交：写入 notes/note79.html（避撞孤儿 note78）',
-      doneA && !!cmtA && cmtA.entries.some(e => e.path === 'notes/note79.html')
-      && !cmtA.entries.some(e => e.path === 'notes/note78.html'),
+    ok('㉒ 清单恢复后提交：写入 notes/note' + AFTER_ORPHAN + '.html（避撞孤儿 ' + ORPHAN + '）',
+      doneA && !!cmtA && cmtA.entries.some(e => e.path === 'notes/note' + AFTER_ORPHAN + '.html')
+      && !cmtA.entries.some(e => e.path === 'notes/' + ORPHAN),
       cmtA ? cmtA.entries.map(e => e.path).join(',') : 'no commit');
     const notesAfterA = JSON.parse(mockB2a.state.files.get('notes.json'));
-    ok('㉒ 孤儿 note78.html 未被覆盖 + notes.json 新条目 id=79 / file=notes/note79.html',
-      /mock orphan note78\.html/.test(mockB2a.state.files.get('notes/note78.html') || '')
-      && notesAfterA.some(n => String(n.id) === '79' && n.file === 'notes/note79.html'),
+    ok('㉒ 孤儿 ' + ORPHAN + ' 未被覆盖 + notes.json 新条目 id=' + AFTER_ORPHAN + ' / file=notes/note' + AFTER_ORPHAN + '.html',
+      (mockB2a.state.files.get('notes/' + ORPHAN) || '').includes('mock orphan ' + ORPHAN)
+      && notesAfterA.some(n => String(n.id) === AFTER_ORPHAN && n.file === 'notes/note' + AFTER_ORPHAN + '.html'),
       'info=' + infoB2a.slice(0, 40) + ' | notes=' + notesAfterA.length);
     await pageB2a.close();
 
     // (b) 两次都 404：不提交、内联错误 + toast、弹窗仍开、按钮可用、滚动仍锁；恢复后重试成功
-    const mockB2b = makeMock({ notes: NOTES, extraFiles: ['note78.html'], notesDirStatus: 404 });
+    const mockB2b = makeMock({ notes: NOTES, extraFiles: [ORPHAN], notesDirStatus: 404 });
     const pB2b = await openPage(browser, mockB2b);
     const pageB2b = pB2b.page;
     await pageB2b.goto(BASE, { waitUntil: 'domcontentloaded' });
@@ -1777,9 +1786,9 @@ async function main() {
     await pageB2b.evaluate(() => document.getElementById('pubSubmit').click());
     const retryB2 = await waitUntil(() => mockB2b.state.commits.length > c0b, 10000);
     await sleep(340);
-    ok('㉒ 清单恢复后同一弹窗重试即成功（note79）',
+    ok('㉒ 清单恢复后同一弹窗重试即成功（note' + AFTER_ORPHAN + '）',
       retryB2 && !!mockB2b.state.commits[c0b]
-      && mockB2b.state.commits[c0b].entries.some(e => e.path === 'notes/note79.html'),
+      && mockB2b.state.commits[c0b].entries.some(e => e.path === 'notes/note' + AFTER_ORPHAN + '.html'),
       mockB2b.state.commits[c0b] ? mockB2b.state.commits[c0b].entries.map(e => e.path).join(',') : 'no commit');
     await pageB2b.close();
   }
@@ -2259,6 +2268,8 @@ async function main() {
       '<p>记忆的关键不是一次记牢，而是在快要忘记的时候再复习一次，这意味着节奏比时长更重要。</p>',
       '</body></html>'
     ].join('\n'));
+    const NEWID = NEXT0;
+    const NEWPATH = 'notes/note' + NEWID + '.html';
     const MANUAL_HL = [{ id: '1', points: [{ title: '手写标题', text: '手写观点，不能被自动覆盖。' }] }];
     const mockE1 = makeMock({ highlights: MANUAL_HL });
     const pE1 = await openPage(browser, mockE1);
@@ -2326,30 +2337,30 @@ async function main() {
 
     const cmtE1 = mockE1.state.commits[commitsBeforeE1];
     const pathsE1 = (cmtE1 ? cmtE1.entries : []).map(e => e.path).sort();
-    ok('㉙ 发布带观点：一个提交同时写入 notes/note78.html + notes.json + highlights.json',
-      pubDoneE1 === true && JSON.stringify(pathsE1) === JSON.stringify(['highlights.json', 'notes.json', 'notes/note78.html']),
+    ok('㉙ 发布带观点：一个提交同时写入 ' + NEWPATH + ' + notes.json + highlights.json',
+      pubDoneE1 === true && JSON.stringify(pathsE1) === JSON.stringify(['highlights.json', 'notes.json', NEWPATH]),
       JSON.stringify(pathsE1));
     ok('㉙ 提交信息仍为「admin: 发布《回归·自动观点书》」', cmtE1 && cmtE1.message === 'admin: 发布《回归·自动观点书》', cmtE1 ? cmtE1.message : 'none');
     const hlE1 = JSON.parse(mockE1.state.files.get('highlights.json'));
     const manualAfter = hlE1.find(h => String(h.id) === '1');
-    const auto78 = hlE1.find(h => String(h.id) === '78');
+    const auto78 = hlE1.find(h => String(h.id) === NEWID);
     ok('㉙ 手写观点（id 1）保持原样、不被自动覆盖', !!manualAfter && manualAfter.auto !== true && manualAfter.points.length === 1 && manualAfter.points[0].text === '手写观点，不能被自动覆盖。', JSON.stringify(manualAfter));
-    ok('㉙ highlights：新书 id 78 写入 { id, auto: true, points }，3 条观点标题/正文干净无 HTML',
+    ok('㉙ highlights：新书 id ' + NEWID + ' 写入 { id, auto: true, points }，3 条观点标题/正文干净无 HTML',
       !!auto78 && auto78.auto === true && Array.isArray(auto78.points) && auto78.points.length === 3
       && auto78.points.every(p => JSON.stringify(Object.keys(p)) === JSON.stringify(['title', 'text']) && p.title.length > 0 && p.text.length >= 18 && !/[<>]/.test(p.text) && !/[<>]/.test(p.title)),
       JSON.stringify(auto78));
     ok('㉙ 提取到的 3 条观点来自正文的三个小节',
       !!auto78 && JSON.stringify(auto78.points.map(p => p.title)) === JSON.stringify(['论点一：结构决定记忆', '论点二：刻意练习要有反馈', '论点三：用自己的话重写']),
       auto78 ? auto78.points.map(p => p.title).join(' | ') : 'none');
-    ok('㉙ highlights.json 按 id 升序（1 在前、78 在后）',
-      hlE1.length === 2 && Number(hlE1[0].id) < Number(hlE1[1].id) && String(hlE1[1].id) === '78', hlE1.map(h => h.id).join(','));
+    ok('㉙ highlights.json 按 id 升序（1 在前、' + NEWID + ' 在后）',
+      hlE1.length === 2 && Number(hlE1[0].id) < Number(hlE1[1].id) && String(hlE1[1].id) === NEWID, hlE1.map(h => h.id).join(','));
     ok('㉙ 发布成功 toast 带 sha 前 7 位与「已提取 3 条回顾观点」',
       afterE1.toast.includes('已发布《回归·自动观点书》') && afterE1.toast.includes(cmtE1.sha.slice(0, 7)) && afterE1.toast.includes('已提取 3 条回顾观点'), afterE1.toast);
 
     /* --- 替换正文：自动观点随新正文更新，手写观点保持 --- */
-    await pageE1.evaluate(() => document.querySelector('#tbl tr.note-row[data-id="78"] button[data-act="edit"]').click());
+    await pageE1.evaluate((id) => document.querySelector(`#tbl tr.note-row[data-id="${id}"] button[data-act="edit"]`).click(), NEWID);
     await sleep(180);
-    await pageE1.evaluate(() => document.querySelector('#tbl button[data-act="replace"][data-id="78"]').click());
+    await pageE1.evaluate((id) => document.querySelector(`#tbl button[data-act="replace"][data-id="${id}"]`).click(), NEWID);
     await sleep(340);
     const fiE2 = await pageE1.$('#pubFile');
     await fiE2.uploadFile(RICH2);
@@ -2364,14 +2375,14 @@ async function main() {
     const cmtE2 = mockE1.state.commits[commitsBeforeE2];
     const pathsE2 = (cmtE2 ? cmtE2.entries : []).map(e => e.path).sort();
     const hlE2 = JSON.parse(mockE1.state.files.get('highlights.json'));
-    const auto78b = hlE2.find(h => String(h.id) === '78');
+    const auto78b = hlE2.find(h => String(h.id) === NEWID);
     const manualAfter2 = hlE2.find(h => String(h.id) === '1');
     const toastE2 = await toastOf(pageE1);
-    ok('㉙ 替换正文：一个提交写 notes/note78.html + highlights.json（notes.json 不动）',
-      repDoneE2 === true && JSON.stringify(pathsE2) === JSON.stringify(['highlights.json', 'notes/note78.html'])
-      && JSON.parse(mockE1.state.files.get('notes.json')).length === 77,
+    ok('㉙ 替换正文：一个提交写 ' + NEWPATH + ' + highlights.json（notes.json 不动）',
+      repDoneE2 === true && JSON.stringify(pathsE2) === JSON.stringify(['highlights.json', NEWPATH])
+      && JSON.parse(mockE1.state.files.get('notes.json')).length === TOTAL0 + 1,
       JSON.stringify(pathsE2));
-    ok('㉙ 替换后 id 78 的自动观点更新为新正文的 3 条、手写观点仍保留',
+    ok('㉙ 替换后 id ' + NEWID + ' 的自动观点更新为新正文的 3 条、手写观点仍保留',
       !!auto78b && auto78b.auto === true && auto78b.points.length === 3
       && JSON.stringify(auto78b.points.map(p => p.title)) === JSON.stringify(['新论点一：输出倒逼输入', '新论点二：反馈要具体', '新论点三：间隔重复'])
       && JSON.stringify(auto78b.points) !== JSON.stringify(auto78.points)
@@ -2443,9 +2454,9 @@ async function main() {
     const paths = (cmt ? cmt.entries : []).map(e => e.path).sort();
     let hlNew = null;
     try { hlNew = JSON.parse(mockE2.state.files.get('highlights.json') || 'null'); } catch (_) { hlNew = null; }
-    ok('㉙-B 仓库无 highlights.json（404 当空）：发布时自动创建并写入 id 78 的 3 条观点',
-      done === true && JSON.stringify(paths) === JSON.stringify(['highlights.json', 'notes.json', 'notes/note78.html'])
-      && Array.isArray(hlNew) && hlNew.length === 1 && hlNew[0].id === '78' && hlNew[0].auto === true && hlNew[0].points.length === 3,
+    ok('㉙-B 仓库无 highlights.json（404 当空）：发布时自动创建并写入 id ' + NEXT0 + ' 的 3 条观点',
+      done === true && JSON.stringify(paths) === JSON.stringify(['highlights.json', 'notes.json', 'notes/note' + NEXT0 + '.html'])
+      && Array.isArray(hlNew) && hlNew.length === 1 && hlNew[0].id === NEXT0 && hlNew[0].auto === true && hlNew[0].points.length === 3,
       JSON.stringify(paths));
     ok('㉙-B 404 只来自那一次 highlights.json 探测，控制台无其它报错',
       pE2.errs.expected404 === 1 && pE2.errs.console.length === 0 && pE2.errs.pageerr.length === 0 && pE2.errs.failed.length === 0,
