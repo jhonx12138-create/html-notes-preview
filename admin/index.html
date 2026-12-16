@@ -9,7 +9,8 @@
 <title>书阁 · 后台</title>
 <style>
 /* ===================================================================
-   书阁后台 v1.2（阶段 1 界面重做 + 分类汇总 + 正文预览）
+   书阁后台 v1.3（阶段 1 界面重做 + 分类汇总 + 正文预览
+                + 数据体检 + 上传发布流水线）
    ------------------------------------------------------------------
    视觉语言与 APP 一致：暖纸底 #FFFBF5 / 朱砂主色 #C97064 / 宋体标题。
    分类配色直接复用 APP 书卡封面色（CAT_COLORS），两端一眼同族。
@@ -17,13 +18,25 @@
    正文预览：点书名从 ../notes/ 取正文，放进 sandbox="" 的 iframe 展示
    （禁脚本 + 独立源），正文里的脚本拿不到 localStorage 里的后台令牌。
 
+   数据体检（v1.3）：每次 render 在本地重算 8 类问题（缺评分 / 未知作者 /
+   缺正文 / 缺日期 / 未分类 / 评分格式异常 / 标题重复 / 孤儿正文），汇总在
+   #auditStrip 一条独立卡片条里（不进 #stats，统计卡仍是 4 张），点开是
+   #auditDrawer 抽屉，点条目直接跳到该条的行内编辑并聚焦对应输入框。
+   文件清单来自 GET /contents/notes（只存 basename，不进 render 循环请求），
+   读不到就 filesKnown=false 优雅降级，跳过「缺正文 / 孤儿正文」两条规则。
+
+   上传发布（v1.3）：#uploadBtn 打开 #pubModal，选一个 HTML 正文文件，
+   自动从 <title>/<h1> 预填书名，配一个自增 id，把「正文 + notes.json」
+   合成一次提交（Git Trees API 原子提交）；同名的走「替换正文」模式，
+   只改正文文件、不动 notes.json。
+
    设计约束（安全）：没有 token 时不请求、不预置任何书目数据。
    页面本身是公开的（GitHub Pages 没有访问控制），所以数据只在
    通过 GitHub API 鉴权后才从仓库拉取，HTML 里不写死任何笔记内容。
 
    写操作模型：GitHub 仓库 = 唯一数据源
    - 改字段  → PUT /contents/notes.json（带 sha，天然乐观锁）
-   - 删书目  → Trees API 一次原子提交（删 json 条目 + 删正文文件）
+   - 删书目 / 发布 / 替换 → Trees API 一次原子提交（blob→tree→commit→PATCH ref）
    =================================================================== */
 :root {
   --bg: #FFFBF5;
@@ -423,6 +436,143 @@ td.title button.t:hover:not(:disabled) {
 .viewer-overlay.err { color: var(--ink2); }
 .viewer-overlay.err .vo-title { font-family: var(--serif); font-size: 15px; color: var(--ink); }
 
+/* ---- 数据体检条（独立卡片条，不进 #stats，避免影响 4 张统计卡） ---- */
+.audit-strip {
+  display: flex; align-items: center; gap: 13px; width: 100%; text-align: left;
+  margin-top: 14px; padding: 13px 16px; font: inherit; color: inherit;
+  background: var(--card); border: 1px solid var(--line); border-radius: 16px;
+  box-shadow: var(--shadow-sm);
+  transition: border-color .16s ease, background .16s ease, box-shadow .16s ease;
+}
+.audit-strip[hidden] { display: none; }
+.audit-strip:hover:not(:disabled) { border-color: #E6C9BF; background: #FFFDFA; border-color: #E6C9BF; }
+.as-ico {
+  width: 34px; height: 34px; border-radius: 11px; flex-shrink: 0; display: grid; place-items: center;
+  background: var(--warn-soft); color: var(--warn);
+}
+.as-ico svg { width: 17px; height: 17px; }
+.audit-strip.ok .as-ico { background: #E9F3ED; color: #3E7A5C; }
+.as-main { min-width: 0; flex: 1; display: flex; flex-direction: column; gap: 3px; }
+.as-top { display: flex; align-items: baseline; gap: 9px; flex-wrap: wrap; }
+.as-title { font-family: var(--serif); font-size: 15px; font-weight: 700; letter-spacing: .3px; }
+.as-state { font-size: 12.5px; font-weight: 600; color: var(--warn); font-variant-numeric: tabular-nums; }
+.audit-strip.ok .as-state { color: #3E7A5C; font-weight: 500; }
+.as-sum { font-size: 12px; color: var(--ink2); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.as-note { font-size: 11.5px; color: var(--ink3); }
+.as-note[hidden] { display: none; }
+.as-go { font-size: 12px; color: var(--accent-deep); flex-shrink: 0; white-space: nowrap; }
+
+/* ---- 数据体检抽屉 ---- */
+#auditDrawer { position: fixed; inset: 0; z-index: 70; display: flex; justify-content: flex-end; }
+#auditDrawer[hidden] { display: none; }
+.audit-backdrop {
+  position: absolute; inset: 0; background: rgba(26,26,34,.34);
+  -webkit-backdrop-filter: blur(2px); backdrop-filter: blur(2px);
+  opacity: 0; transition: opacity .22s ease;
+}
+.audit-panel {
+  position: relative; width: min(560px, 94vw); height: 100%;
+  display: flex; flex-direction: column; background: #FAF5EC;
+  box-shadow: -20px 0 54px -22px rgba(26,26,46,.4);
+  transform: translateX(26px); opacity: .55;
+  transition: transform .26s cubic-bezier(.2,.7,.2,1), opacity .22s ease;
+}
+#auditDrawer.open .audit-backdrop { opacity: 1; }
+#auditDrawer.open .audit-panel { transform: none; opacity: 1; }
+.audit-head {
+  display: flex; align-items: flex-start; gap: 12px; flex-shrink: 0;
+  padding: 15px 18px 13px; background: #fff; border-bottom: 1px solid var(--line);
+}
+.audit-head .ah-main { min-width: 0; flex: 1; }
+.audit-head h3 { font-family: var(--serif); font-size: 18px; font-weight: 700; letter-spacing: .2px; }
+.audit-head .ah-sub { font-size: 12.5px; color: var(--ink2); margin-top: 4px; font-variant-numeric: tabular-nums; }
+.audit-body {
+  flex: 1; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch;
+  padding: 15px 18px 26px; display: flex; flex-direction: column; gap: 17px;
+}
+.audit-empty { text-align: center; color: var(--ink3); font-size: 13px; padding: 40px 10px; }
+.audit-empty .ae-big { font-family: var(--serif); font-size: 15px; color: var(--ink2); margin-bottom: 4px; }
+.ag-head { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+.ag-name { font-family: var(--serif); font-size: 14.5px; font-weight: 700; letter-spacing: .3px; }
+.ag-pill {
+  font-size: 11.5px; color: var(--accent-deep); background: var(--accent-soft);
+  border-radius: 999px; padding: 1px 8px; font-variant-numeric: tabular-nums; white-space: nowrap;
+}
+.ag-tip { font-size: 11.5px; color: var(--ink3); }
+.ag-items { display: flex; flex-direction: column; gap: 6px; }
+.audit-item {
+  display: flex; flex-direction: column; gap: 2px; text-align: left; width: 100%;
+  background: #fff; border: 1px solid var(--line); border-radius: 11px;
+  padding: 9px 12px; font: inherit; color: inherit; cursor: pointer;
+  transition: border-color .16s ease, background .16s ease;
+}
+button.audit-item:hover:not(:disabled) { border-color: #E6C9BF; background: #FFFDFA; }
+.audit-item .ai-main { font-size: 13.5px; font-weight: 550; overflow-wrap: anywhere; }
+.audit-item .ai-id { font-size: 12px; color: var(--ink3); font-variant-numeric: tabular-nums; margin-right: 6px; font-weight: 500; }
+.audit-item .ai-sub { font-size: 11.5px; color: var(--ink3); }
+.audit-item.orphan { cursor: default; }
+.audit-item.orphan .ai-main { font-family: ui-monospace, Menlo, monospace; font-size: 12.5px; font-weight: 500; }
+.ai-link { font-size: 12px; color: var(--accent-deep); text-decoration: none; }
+.ai-link:hover { text-decoration: underline; }
+
+/* ---- 上传 / 替换正文弹窗 ---- */
+#pubModal { position: fixed; inset: 0; z-index: 80; display: flex; align-items: center; justify-content: center; padding: 24px; }
+#pubModal[hidden] { display: none; }
+.pub-backdrop {
+  position: absolute; inset: 0; background: rgba(26,26,34,.4);
+  -webkit-backdrop-filter: blur(3px); backdrop-filter: blur(3px);
+  opacity: 0; transition: opacity .2s ease;
+}
+.pub-card {
+  position: relative; width: min(600px, 100%); max-height: 90vh; overflow: hidden;
+  display: flex; flex-direction: column; background: var(--card);
+  border: 1px solid var(--line); border-radius: 18px;
+  box-shadow: 0 30px 80px -30px rgba(26,26,46,.5), 0 2px 6px rgba(26,26,46,.08);
+  transform: translateY(12px) scale(.985); opacity: 0;
+  transition: transform .22s cubic-bezier(.2,.7,.2,1), opacity .2s ease;
+}
+#pubModal.open .pub-backdrop { opacity: 1; }
+#pubModal.open .pub-card { transform: none; opacity: 1; }
+.pub-head { display: flex; align-items: flex-start; gap: 12px; flex-shrink: 0; padding: 17px 20px 14px; border-bottom: 1px solid var(--line); }
+.pub-head .ph-main { min-width: 0; flex: 1; }
+.pub-head h3 { font-family: var(--serif); font-size: 17px; font-weight: 700; letter-spacing: .3px; }
+.pub-head .pub-sub { font-size: 12.5px; color: var(--ink2); margin-top: 4px; line-height: 1.55; }
+.pub-body { flex: 1; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; padding: 15px 20px 4px; display: flex; flex-direction: column; gap: 13px; }
+.pub-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 11px 14px; }
+.pub-grid .col2 { grid-column: 1 / -1; }
+.pub-grid[hidden] { display: none; }
+.pub-grid .req { color: var(--accent); }
+.pub-info {
+  font-size: 12px; color: var(--ink2); background: var(--soft); border: 1px solid var(--line);
+  border-radius: 10px; padding: 8px 12px; font-variant-numeric: tabular-nums;
+}
+.pub-info[hidden] { display: none; }
+.pub-info code { background: #fff; }
+.pub-dup {
+  display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+  font-size: 12.5px; color: var(--warn); background: var(--warn-soft);
+  border: 1px solid #F0DFC0; border-radius: 10px; padding: 9px 12px; line-height: 1.5;
+}
+.pub-dup[hidden] { display: none; }
+.pub-repinfo { font-size: 13px; color: var(--ink); background: var(--soft); border: 1px solid var(--line); border-radius: 11px; padding: 11px 13px; line-height: 1.6; overflow-wrap: anywhere; }
+.pub-repinfo[hidden] { display: none; }
+.pub-repinfo code { background: #fff; }
+.pub-drop {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 5px;
+  text-align: center; padding: 22px 16px; cursor: pointer;
+  border: 1.5px dashed var(--line2); border-radius: 14px; background: var(--soft);
+  font-size: 13px; color: var(--ink2);
+  transition: border-color .16s ease, background .16s ease, color .16s ease;
+}
+.pub-drop:hover, .pub-drop:focus-visible { border-color: var(--accent); color: var(--accent-deep); }
+.pub-drop.over { border-color: var(--accent); background: var(--accent-soft); color: var(--accent-deep); }
+.pub-drop .pd-name { font-weight: 600; color: var(--ink); overflow-wrap: anywhere; }
+.pub-drop .pd-hint { font-size: 12px; color: var(--ink3); }
+.pub-err { font-size: 12.5px; color: var(--danger); background: var(--danger-soft); border: 1px solid #EFC9C4; border-radius: 10px; padding: 9px 12px; line-height: 1.55; }
+.pub-err[hidden] { display: none; }
+.pub-foot { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; flex-shrink: 0; padding: 14px 20px 16px; border-top: 1px solid var(--line); background: #FFFDF9; }
+.pub-foot .note { font-size: 11.5px; color: var(--ink3); }
+
 @media (max-width: 860px) {
   .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
@@ -454,6 +604,22 @@ td.title button.t:hover:not(:disabled) {
   #viewerTitle { font-size: 16px; }
   .viewer-stage { margin: 0; }
   #viewerFrame, .viewer-overlay { border-radius: 0; border-left: 0; border-right: 0; border-bottom: 0; }
+}
+/* 数据体检 / 上传弹窗的移动端适配 */
+@media (max-width: 680px) {
+  .audit-strip { flex-wrap: wrap; gap: 10px; padding: 12px 14px; }
+  .as-go { font-size: 11.5px; }
+  .audit-panel { width: 100vw; box-shadow: none; }
+  .audit-head { padding: 12px 14px 11px; gap: 8px; }
+  .audit-head h3 { font-size: 16px; }
+  .audit-body { padding: 14px 14px 24px; }
+  #pubModal { padding: 0; align-items: stretch; }
+  .pub-card { width: 100%; max-height: 100%; height: 100%; border-radius: 0; border: 0; }
+  .pub-head { padding: 14px 16px 12px; }
+  .pub-body { padding: 14px 16px 4px; }
+  .pub-grid { grid-template-columns: 1fr; gap: 10px; }
+  .pub-foot { padding: 12px 16px 14px; }
+  .pub-foot .note { flex-basis: 100%; }
 }
 </style>
 </head>
@@ -502,6 +668,17 @@ td.title button.t:hover:not(:disabled) {
   <section id="listPanel" hidden>
     <div class="stats" id="stats"></div>
 
+    <!-- 数据体检条：独立于 #stats（4 张统计卡的数量不变），点击打开体检抽屉 -->
+    <button type="button" class="audit-strip" id="auditStrip" aria-haspopup="dialog" hidden>
+      <span class="as-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.6l7.6 13.4H4.4z"/><path d="M12 9.4v3.9"/><circle cx="12" cy="15.4" r=".6" fill="currentColor"/></svg></span>
+      <span class="as-main">
+        <span class="as-top"><span class="as-title">数据体检</span><span class="as-state" id="auditState"></span></span>
+        <span class="as-sum" id="auditSum"></span>
+        <span class="as-note" id="auditNote" hidden></span>
+      </span>
+      <span class="as-go">查看明细 ›</span>
+    </button>
+
     <div class="sec-head">
       <h2>分类汇总</h2>
       <span class="tip" id="catTip">点一张分类卡，下面的书目只看这一类</span>
@@ -522,6 +699,7 @@ td.title button.t:hover:not(:disabled) {
         <button class="sm ghost" id="clearFilters" hidden>清除筛选</button>
         <span class="grow"></span>
         <button class="sm" id="toggleAllBtn" hidden>全部收起</button>
+        <button class="primary sm" id="uploadBtn">＋ 上传笔记</button>
         <button class="sm" id="reloadBtn">刷新</button>
         <button class="sm ghost" id="logoutBtn">断开</button>
       </div>
@@ -571,6 +749,80 @@ td.title button.t:hover:not(:disabled) {
 
 <div id="toast"></div>
 
+<!-- 数据体检抽屉：右侧滑出，按问题类型分组，点条目跳到行内编辑 -->
+<div id="auditDrawer" hidden>
+  <div class="audit-backdrop" id="auditBackdrop"></div>
+  <aside class="audit-panel" role="dialog" aria-modal="true" aria-labelledby="auditHeadTitle">
+    <header class="audit-head">
+      <div class="ah-main">
+        <h3 id="auditHeadTitle">数据体检</h3>
+        <div class="ah-sub" id="auditHeadSub"></div>
+      </div>
+      <button type="button" class="sm ghost vh-close" id="auditClose" aria-label="关闭数据体检">✕</button>
+    </header>
+    <div class="audit-body" id="auditBody"></div>
+  </aside>
+</div>
+
+<!-- 上传 / 替换正文弹窗：一次提交写入 GitHub -->
+<div id="pubModal" hidden role="dialog" aria-modal="true" aria-labelledby="pubHeadTitle">
+  <div class="pub-backdrop" id="pubBackdrop"></div>
+  <div class="pub-card">
+    <header class="pub-head">
+      <div class="ph-main">
+        <h3 id="pubHeadTitle">上传笔记</h3>
+        <p class="pub-sub" id="pubSub"></p>
+      </div>
+      <button type="button" class="sm ghost vh-close" id="pubClose" aria-label="关闭上传窗口">✕</button>
+    </header>
+
+    <div class="pub-body">
+      <!-- 发布模式才显示：书目元数据 -->
+      <div class="pub-grid" id="pubMeta">
+        <div class="field col2">
+          <label for="pubTitle">书名 <span class="req">*</span></label>
+          <input id="pubTitle" type="text" autocomplete="off" placeholder="从 HTML 的 title / h1 自动读取，可改">
+        </div>
+        <div class="field">
+          <label for="pubAuthor">作者</label>
+          <input id="pubAuthor" type="text" autocomplete="off" placeholder="未知作者">
+        </div>
+        <div class="field">
+          <label for="pubCategory">分类</label>
+          <input id="pubCategory" type="text" list="pubCatList" autocomplete="off" placeholder="填一个分类，或从下拉里选">
+          <datalist id="pubCatList"></datalist>
+        </div>
+        <div class="field">
+          <label for="pubDate">日期</label>
+          <input id="pubDate" type="date">
+        </div>
+        <div class="field">
+          <label for="pubRating">豆瓣评分</label>
+          <input id="pubRating" type="text" autocomplete="off" placeholder="可空，如 8.6">
+        </div>
+      </div>
+
+      <div class="pub-dup" id="pubDup" hidden></div>
+      <div class="pub-repinfo" id="pubRepInfo" hidden></div>
+      <div class="pub-info" id="pubInfo"></div>
+
+      <div class="pub-drop" id="pubDrop" role="button" tabindex="0" aria-label="选择或拖入 HTML 文件">
+        <input type="file" id="pubFile" accept=".html,.htm,text/html" hidden>
+        <span class="pd-name" id="pubDropName">把 HTML 文件拖到这里</span>
+        <span class="pd-hint" id="pubDropHint">或点击选择文件 · 只接受 .html / .htm，最大 5MB</span>
+      </div>
+
+      <div class="pub-err" id="pubErr" hidden></div>
+    </div>
+
+    <footer class="pub-foot">
+      <button type="button" class="primary" id="pubSubmit">发布并提交</button>
+      <button type="button" class="ghost" id="pubCancel">取消</button>
+      <span class="note">将作为一个提交写入 GitHub，约 1 分钟后线上生效</span>
+    </footer>
+  </div>
+</div>
+
 <script>
 (function () {
   'use strict';
@@ -580,6 +832,8 @@ td.title button.t:hover:not(:disabled) {
   const REPO = 'html-notes-preview';
   const BRANCH = 'main';
   const TOKEN_KEY = 'shuge-admin-token';
+  /* 孤儿正文的外链（GitHub 上的 blob 页） */
+  const GH_BLOB = 'https://github.com/' + OWNER + '/' + REPO + '/blob/' + BRANCH + '/notes/';
 
   /* 分类顺序与配色：与 APP 的 CAT_ORDER / CAT_PALETTES.c1 保持一致 */
   const CAT_ORDER = ['AI与科技', '数学', '政治与经济', '社会与文化', '组织与管理', '商业与市场', '认知与心理', '通识与科普', '金融与财务', '其他'];
@@ -620,6 +874,20 @@ td.title button.t:hover:not(:disabled) {
   let viewerId = null;     // 正文预览中的书目 id
   let viewerSeq = 0;       // 预览请求序号（快速切换时丢弃过期响应）
   let lastFocus = null;    // 打开预览前的焦点，关闭时还回去
+  /* v1.3 数据体检 / 上传发布 */
+  let repoFiles = [];      // notes/ 目录下的文件名（basename）
+  let filesKnown = false;  // notes/ 清单是否读到（false → 体检跳过相关规则）
+  let auditFocus = null;   // 打开体检抽屉前的焦点
+  let auditTimer = null;   // 关闭体检抽屉的隐藏定时器（重开时要清掉）
+  let auditToken = 0;      // 打开动画令牌（关闭后作废排队中的 rAF）
+  let pubMode = 'publish'; // 'publish' 发布 | 'replace' 替换正文
+  let pubTargetId = null;  // 替换模式的目标书目 id
+  let pubFileObj = null;   // 已选文件 { name, size, text }
+  let pubFileSeq = 0;      // 选文件序号（丢弃过期读取结果）
+  let pubBusy = false;     // 弹窗提交中
+  let pubFocus = null;     // 打开弹窗前的焦点
+  let pubTimer = null;     // 关闭弹窗的隐藏定时器（重开时要清掉）
+  let pubToken = 0;        // 打开动画令牌（关闭后作废排队中的 rAF）
 
   const $ = (id) => document.getElementById(id);
 
@@ -658,6 +926,14 @@ td.title button.t:hover:not(:disabled) {
     return String(s == null ? '' : s)
       .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
       .replace(/"/g, '&quot;');
+  }
+
+  /* 书名统一带一层《》：本身已带则原样返回，避免出现《《心智简史》》这种双书名号
+     （76 条数据里 66 条 title 自带《》，手写拼接必踩） */
+  function quoteTitle(t) {
+    const s = String(t == null ? '' : t).trim();
+    if (!s) return '';
+    return (s.startsWith('《') && s.endsWith('》')) ? s : '《' + s + '》';
   }
 
   /* 评分统一按数字处理（仓库里是老数据时可能是字符串或数字，后台永远写回字符串） */
@@ -796,6 +1072,7 @@ td.title button.t:hover:not(:disabled) {
 
       $('authPanel').hidden = true;
       $('listPanel').hidden = false;
+      await loadRepoFiles();          // notes/ 文件清单（失败则优雅降级）
       fillCategoryOptions();
       render();
       setSync('ok', '已连接 · ' + notes.length + ' 本');
@@ -810,6 +1087,10 @@ td.title button.t:hover:not(:disabled) {
       } else {
         toast('读取失败：' + msg, true);
       }
+      /* 401 走 disconnect 已经把授权面板放出来了；403 / 网络错误 / 其它异常也要放出来，
+         否则带 token 启动失败时页面只剩一个 toast、看不到输入框，用户没法换令牌（死胡同） */
+      $('authPanel').hidden = false;
+      $('listPanel').hidden = true;
     }
   }
 
@@ -918,6 +1199,7 @@ td.title button.t:hover:not(:disabled) {
     const searching = !!q;
     renderStats();
     renderCats();
+    renderAudit();
 
     const rows = filtered();
     $('countInfo').textContent = rows.length === notes.length
@@ -987,8 +1269,9 @@ td.title button.t:hover:not(:disabled) {
 
   function openViewer(n) {
     if (!n) return;
+    if (!$('auditDrawer').hidden) closeAudit();   // 与体检抽屉互斥
     if (!n.file || !/^notes\//.test(n.file)) {
-      toast('《' + (n.title || '这条书目') + '》没有正文文件', true);
+      toast(quoteTitle(n.title || '这条书目') + '没有正文文件', true);
       return;
     }
     viewerId = n.id;
@@ -1080,6 +1363,7 @@ td.title button.t:hover:not(:disabled) {
       + '<div class="editor-actions">'
       + '<button class="primary sm" data-act="save" data-id="' + esc(n.id) + '">保存并提交</button>'
       + '<button class="sm ghost" data-act="cancel" data-id="' + esc(n.id) + '">取消</button>'
+      + '<button class="sm ghost" data-act="replace" data-id="' + esc(n.id) + '" title="用新的 HTML 文件替换这条书目的正文">换正文</button>'
       + '<span class="note">正文 ' + esc(n.file || '—') + ' · 保存后约 1 分钟线上生效</span>'
       + '</div></div></td></tr>';
   }
@@ -1146,7 +1430,7 @@ td.title button.t:hover:not(:disabled) {
     Object.assign(n, patch);
     if (!patch.rating) delete n.rating;
     try {
-      await putNotes('admin: 更新《' + n.title + '》');
+      await putNotes('admin: 更新' + quoteTitle(n.title));
       editingId = null;
       fillCategoryOptions();
       render();
@@ -1162,7 +1446,7 @@ td.title button.t:hover:not(:disabled) {
     if (!list.length) return;
     const rest = notes.filter(n => ids.indexOf(n.id) === -1);
     const dels = list.map(n => n.file).filter(f => f && /^notes\//.test(f));
-    const label = list.length === 1 ? '《' + list[0].title + '》' : list.length + ' 本书目';
+    const label = list.length === 1 ? quoteTitle(list[0].title) : list.length + ' 本书目';
     // 一个提交里同时改 notes.json + 删正文，原子完成
     const res = await commitFiles(
       'admin: 删除' + label,
@@ -1173,6 +1457,7 @@ td.title button.t:hover:not(:disabled) {
     selected.clear();
     if (editingId && ids.indexOf(editingId) !== -1) editingId = null;
     await reloadNotesOnly();
+    await loadRepoFiles();          // 正文文件已删，同步文件清单
     fillCategoryOptions();
     render();
     toast('已删除' + label + '（' + String(res.sha).slice(0, 7) + '）');
@@ -1204,9 +1489,683 @@ td.title button.t:hover:not(:disabled) {
     notes.sort((a, b) => Number(a.id) - Number(b.id));
   }
 
+  /* ---------------- notes/ 文件清单 ---------------- */
+  /* notes/ 目录下的文件名（basename）。读取失败（含 404 / 空仓库）时优雅降级：
+     filesKnown = false，体检跳过「缺正文 / 孤儿正文」两条规则，页面照常工作。
+     只在连接 / 刷新 / 删除 / 发布 / 替换之后拉一次，不在 render 里反复请求。 */
+  async function loadRepoFiles() {
+    try {
+      const list = await gh('/repos/' + OWNER + '/' + REPO + '/contents/notes?ref=' + BRANCH);
+      if (!Array.isArray(list)) throw new Error('文件清单格式异常');
+      repoFiles = list.map(function (x) { return x && x.name ? String(x.name) : ''; }).filter(Boolean);
+      filesKnown = true;
+    } catch (err) {
+      repoFiles = [];
+      filesKnown = false;
+    }
+    return filesKnown;
+  }
+
+  function baseName(p) {
+    const s = String(p == null ? '' : p);
+    const i = s.lastIndexOf('/');
+    return i === -1 ? s : s.slice(i + 1);
+  }
+
+  /* 只做 ASCII 忽略大小写（中文标题不受影响） */
+  function asciiLower(s) {
+    return String(s == null ? '' : s).replace(/[A-Z]/g, function (c) { return c.toLowerCase(); });
+  }
+
+  function todayLocal() {
+    const d = new Date();
+    const pad = function (v) { return String(v).length < 2 ? '0' + v : String(v); };
+    return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
+  }
+
+  /* ---------------- 数据体检 ---------------- */
+  const AUDIT_DEFS = [
+    { key: 'rating', name: '缺评分', tip: '还没有填豆瓣评分' },
+    { key: 'author', name: '未知作者', tip: '作者为空或写着「未知作者」' },
+    { key: 'file', name: '缺正文', tip: 'notes/ 下找不到对应正文文件' },
+    { key: 'date', name: '缺日期', tip: '日期为空或不是 YYYY-MM-DD' },
+    { key: 'category', name: '未分类', tip: '分类为空' },
+    { key: 'badrating', name: '评分格式异常', tip: '应为 8.6 这样 0–10 的一位小数' },
+    { key: 'dup', name: '标题重复', tip: '同名书目，建议区分' },
+    { key: 'orphan', name: '孤儿正文', tip: 'notes/ 下有正文但没有书目引用它' }
+  ];
+
+  /* 本地重算全部体检项：数据量很小，每次 render 直接算，无需缓存 */
+  function buildAudit() {
+    const buckets = {};
+    AUDIT_DEFS.forEach(function (d) { buckets[d.key] = []; });
+
+    const knownFiles = filesKnown ? new Set(repoFiles) : null;
+
+    /* 同名分组（trim + ASCII 忽略大小写） */
+    const dupMap = new Map();
+    for (const n of notes) {
+      const key = asciiLower(String(n.title == null ? '' : n.title).trim());
+      if (!key) continue;
+      if (!dupMap.has(key)) dupMap.set(key, []);
+      dupMap.get(key).push(n);
+    }
+
+    for (const n of notes) {
+      const rawRating = n.rating == null ? '' : String(n.rating).trim();
+      if (!rawRating) {
+        if (ratingOf(n) == null) buckets.rating.push({ note: n });
+      } else if (!/^\d{1,2}(\.\d)?$/.test(rawRating) || Number(rawRating) <= 0 || Number(rawRating) > 10) {
+        /* <= 0 也算异常：统计卡按 ratingOf()（r > 0）把 "0" 算缺评分，
+           体检这边必须同样报出来，不能出现「统计说缺一分、体检说全部通过」 */
+        buckets.badrating.push({ note: n });
+      }
+
+      const author = String(n.author == null ? '' : n.author).trim();
+      if (!author || author === '未知作者') buckets.author.push({ note: n });
+
+      const file = String(n.file == null ? '' : n.file).trim();
+      if (!file || !/^notes\//.test(file) || (knownFiles && !knownFiles.has(baseName(file)))) {
+        buckets.file.push({ note: n });
+      }
+
+      const date = String(n.date == null ? '' : n.date).trim();
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) buckets.date.push({ note: n });
+
+      const cat = String(n.category == null ? '' : n.category).trim();
+      if (!cat) buckets.category.push({ note: n });
+
+      const tkey = asciiLower(String(n.title == null ? '' : n.title).trim());
+      const same = tkey ? dupMap.get(tkey) : null;
+      if (same && same.length > 1) buckets.dup.push({ note: n, sameTitleCount: same.length });
+    }
+
+    /* 孤儿正文：只有读到 notes/ 清单时才能判断 */
+    if (filesKnown) {
+      const referenced = new Set();
+      for (const n of notes) {
+        const f = String(n.file == null ? '' : n.file).trim();
+        if (f) referenced.add(baseName(f).toLowerCase());
+      }
+      for (const f of repoFiles) {
+        if (!/\.html?$/i.test(f)) continue;
+        if (!referenced.has(String(f).toLowerCase())) buckets.orphan.push({ orphan: 'notes/' + f });
+      }
+    }
+
+    const groups = AUDIT_DEFS
+      .map(function (d) { return { key: d.key, name: d.name, tip: d.tip, items: buckets[d.key] }; })
+      .filter(function (g) { return g.items.length > 0; });
+    const total = groups.reduce(function (s, g) { return s + g.items.length; }, 0);
+    return { groups: groups, total: total };
+  }
+
+  /* 体检条（#auditStrip）——在 render 里调用，纯本地计算 */
+  function renderAudit() {
+    const audit = buildAudit();
+    const strip = $('auditStrip');
+    strip.hidden = false;
+    strip.classList.toggle('ok', audit.total === 0);
+    $('auditState').textContent = audit.total
+      ? '发现 ' + audit.total + ' 项待整理'
+      : '全部通过 · 暂无待整理项';
+    $('auditSum').textContent = audit.total
+      ? audit.groups.map(function (g) { return g.name + ' ' + g.items.length; }).join(' · ')
+      : (notes.length ? '共 ' + notes.length + ' 本书目，字段都齐了' : '');
+    const note = $('auditNote');
+    if (filesKnown) {
+      note.hidden = true;
+      note.textContent = '';
+    } else {
+      note.hidden = false;
+      note.textContent = '文件清单未读取 · 缺正文 / 孤儿正文的判断已跳过，点「刷新」可重试';
+    }
+    return audit;
+  }
+
+  /* 体检抽屉内容 */
+  function renderAuditBody(audit) {
+    $('auditHeadSub').textContent = (audit.total
+      ? '共 ' + audit.total + ' 项待整理'
+      : '全部通过 · 暂无待整理项')
+      + (filesKnown ? '' : ' · 文件清单未读取');
+
+    if (!audit.groups.length) {
+      $('auditBody').innerHTML = '<div class="audit-empty">'
+        + '<div class="ae-big">全部通过</div>'
+        + '<div>暂无待整理项' + (filesKnown ? '' : '（文件清单未读取，缺正文 / 孤儿正文已跳过）') + '</div>'
+        + '</div>';
+      return;
+    }
+
+    $('auditBody').innerHTML = audit.groups.map(function (g) {
+      const items = g.items.map(function (it) {
+        if (it.orphan) {
+          /* 孤儿正文不是书目：只展示文件路径 + GitHub 外链，不可跳编辑 */
+          const name = it.orphan.slice('notes/'.length);
+          return '<div class="audit-item orphan">'
+            + '<span class="ai-main">' + esc(it.orphan) + '</span>'
+            + '<span class="ai-sub">没有被任何书目引用</span>'
+            + '<a class="ai-link" href="' + esc(GH_BLOB + encodeURIComponent(name)) + '" target="_blank" rel="noopener">在 GitHub 查看 ↗</a>'
+            + '</div>';
+        }
+        const n = it.note;
+        const sub = [n.category || '未分类', n.author || '—', n.date || '—'];
+        if (it.sameTitleCount) sub.push('同名 ' + it.sameTitleCount + ' 条');
+        return '<button type="button" class="audit-item" data-act="audit-jump" data-kind="' + esc(g.key) + '" data-id="' + esc(n.id) + '" title="去改这一条">'
+          + '<span class="ai-main"><span class="ai-id">#' + esc(n.id) + '</span>' + esc(n.title || '（无书名）') + '</span>'
+          + '<span class="ai-sub">' + esc(sub.join(' · ')) + '</span>'
+          + '</button>';
+      }).join('');
+      return '<section class="audit-group">'
+        + '<div class="ag-head">'
+        + '<span class="ag-name">' + esc(g.name) + '</span>'
+        + '<span class="ag-pill">' + g.items.length + '</span>'
+        + '<span class="ag-tip">' + esc(g.tip) + '</span>'
+        + '</div>'
+        + '<div class="ag-items">' + items + '</div>'
+        + '</section>';
+    }).join('');
+  }
+
+  function openAudit() {
+    if (!$('viewer').hidden) closeViewer();   // 与预览抽屉互斥
+    const audit = renderAudit();
+    renderAuditBody(audit);
+    const box = $('auditDrawer');
+    const wasHidden = box.hidden;
+    /* 关键：先清掉上一次 close 排队的「隐藏」定时器，否则 240ms 内重开会被它吃掉 */
+    if (auditTimer) { clearTimeout(auditTimer); auditTimer = null; }
+    auditToken++;
+    if (wasHidden) auditFocus = document.activeElement;   // 只在真正从关→开时记录焦点
+    box.hidden = false;
+    document.body.style.overflow = 'hidden';              // 滚动锁无条件上
+    if (wasHidden) {
+      /* 从 display:none 起步，下一帧再加 open 才有滑入动画；令牌确保期间没被关掉 */
+      const tk = auditToken;
+      requestAnimationFrame(function () {
+        if (tk === auditToken && !box.hidden) box.classList.add('open');
+      });
+    } else {
+      box.classList.add('open');   // 重开（动画窗口内）：同步补上，避免停留在中间态
+    }
+    $('auditClose').focus({ preventScroll: true });
+  }
+
+  function closeAudit() {
+    const box = $('auditDrawer');
+    if (box.hidden && !box.classList.contains('open')) return;
+    auditToken++;                                       // 作废排队中的打开 rAF
+    box.classList.remove('open');
+    document.body.style.overflow = '';
+    if (auditTimer) clearTimeout(auditTimer);
+    auditTimer = setTimeout(function () {
+      auditTimer = null;
+      if (!box.classList.contains('open')) box.hidden = true;
+    }, 240);
+    const f = auditFocus;
+    auditFocus = null;
+    if (f && document.contains(f)) {
+      try { f.focus({ preventScroll: true }); } catch (_) { /* 忽略 */ }
+    }
+  }
+
+  /* 点体检条目：关抽屉 → 清筛选 → 展开分组 → 打开行内编辑并聚焦对应输入框 */
+  function auditJump(kind, id) {
+    const n = noteById(id);
+    closeAudit();
+    if (!n) return;
+    $('q').value = '';
+    activeCat = '';
+    onlyMissing = false;
+    collapsed.delete(n.category || '未分类');
+    editingId = n.id;
+    render();
+    const map = { rating: 'e-rating', badrating: 'e-rating', author: 'e-author', date: 'e-date', category: 'e-category' };
+    const target = map[kind] || 'e-title';
+    const inp = document.getElementById(target) || document.getElementById('e-title');
+    if (inp) {
+      const row = inp.closest('tr');
+      if (row && row.scrollIntoView) row.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      inp.focus();
+      try { inp.select(); } catch (_) { /* 忽略 */ }
+    }
+  }
+
+  /* ---------------- 上传 / 替换正文 ---------------- */
+  const PUB_MAX_BYTES = 5 * 1024 * 1024;
+
+  function decodeEntities(s) {
+    return String(s == null ? '' : s)
+      .replace(/&lt;/g, '<').replace(/&gt;/g, '>')
+      .replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&#39;/g, "'")
+      .replace(/&nbsp;/g, ' ')
+      .replace(/&#x([0-9a-fA-F]+);/g, function (m, h) { return String.fromCodePoint(parseInt(h, 16)); })
+      .replace(/&#(\d+);/g, function (m, d) { return String.fromCodePoint(Number(d)); })
+      .replace(/&amp;/g, '&');
+  }
+
+  /* 从 HTML 里抠书名：<title> 优先，其次第一个 <h1>，截到 120 字 */
+  function titleFromHtml(text) {
+    const src = String(text == null ? '' : text);
+    let t = '';
+    const m = /<title[^>]*>([\s\S]*?)<\/title>/i.exec(src);
+    if (m) t = decodeEntities(m[1]).replace(/\s+/g, ' ').trim();
+    if (!t) {
+      const h = /<h1[^>]*>([\s\S]*?)<\/h1>/i.exec(src);
+      if (h) t = decodeEntities(h[1].replace(/<[^>]*>/g, ' ')).replace(/\s+/g, ' ').trim();
+    }
+    return t.slice(0, 120);
+  }
+
+  /* 新 ID = max(notes 里的数字 id, notes/ 下 noteN.html 的 N) + 1，且确保不撞车 */
+  function nextNoteId() {
+    let max = 0;
+    for (const n of notes) {
+      const v = Number(String(n.id == null ? '' : n.id).replace(/[^\d]/g, ''));
+      if (isFinite(v) && v > max) max = v;
+    }
+    for (const f of (filesKnown ? repoFiles : [])) {
+      const m = /^note(\d+)\.html$/i.exec(String(f));
+      if (m) {
+        const v = Number(m[1]);
+        if (isFinite(v) && v > max) max = v;
+      }
+    }
+    const takenIds = new Set(notes.map(function (n) { return String(n.id); }));
+    const takenFiles = new Set((filesKnown ? repoFiles : []).map(function (f) { return String(f).toLowerCase(); }));
+    let id = max + 1;
+    while (takenIds.has(String(id)) || takenFiles.has(('note' + id + '.html').toLowerCase())) id++;
+    return id;
+  }
+
+  function pubIsOpen() { return !$('pubModal').hidden; }
+
+  function showPubErr(msg) {
+    const b = $('pubErr');
+    b.textContent = msg;
+    b.hidden = false;
+  }
+
+  function clearPubErr() {
+    const b = $('pubErr');
+    b.textContent = '';
+    b.hidden = true;
+  }
+
+  function clearPubFile() {
+    pubFileObj = null;
+    $('pubFile').value = '';
+    $('pubDropName').textContent = '把 HTML 文件拖到这里';
+    $('pubDropHint').textContent = '或点击选择文件 · 只接受 .html / .htm，最大 5MB';
+  }
+
+  function resetPubState() {
+    pubFileSeq++;
+    clearPubFile();
+    clearPubErr();
+    $('pubDrop').classList.remove('over');
+  }
+
+  function fillPubCats() {
+    const cats = Array.from(new Set(notes.map(function (x) { return x.category; }).filter(Boolean))).sort();
+    $('pubCatList').innerHTML = cats.map(function (c) {
+      return '<option value="' + esc(c) + '"></option>';
+    }).join('');
+  }
+
+  function updatePubInfo() {
+    const box = $('pubInfo');
+    if (pubMode !== 'publish') { box.hidden = true; return; }
+    box.hidden = false;
+    const id = nextNoteId();
+    box.innerHTML = '新 ID <strong>' + id + '</strong> · 写入 <code>notes/note' + id + '.html</code>'
+      + (filesKnown ? '' : ' · 文件清单未读取，按 notes.json 推算（提交前会再确认目录）');
+  }
+
+  /* 同名检测：命中就亮警示 + 禁用发布按钮 */
+  function checkPubDup() {
+    const box = $('pubDup');
+    if (pubMode !== 'publish') {
+      box.hidden = true;
+      box.innerHTML = '';
+      $('pubSubmit').disabled = pubBusy;
+      return;
+    }
+    const key = asciiLower($('pubTitle').value.trim());
+    const hit = key
+      ? notes.find(function (n) { return asciiLower(String(n.title == null ? '' : n.title).trim()) === key; })
+      : null;
+    if (hit) {
+      box.hidden = false;
+      box.innerHTML = '<span>仓库里已有同名笔记' + esc(quoteTitle(hit.title)) + '</span>'
+        + '<button type="button" class="sm" id="pubDupReplace" data-id="' + esc(hit.id) + '">改为替换它的正文</button>';
+    } else {
+      box.hidden = true;
+      box.innerHTML = '';
+    }
+    $('pubSubmit').disabled = pubBusy || !!hit;
+  }
+
+  /* 切换弹窗内容（不负责开合动画）：'publish' | 'replace' */
+  function applyPubMode(mode, n) {
+    pubMode = mode;
+    pubTargetId = (mode === 'replace' && n) ? n.id : null;
+    resetPubState();
+    if (mode === 'replace') {
+      $('pubHeadTitle').textContent = '替换正文';
+      $('pubSub').textContent = '只替换正文文件，notes.json 里的书目信息不动。';
+      $('pubMeta').hidden = true;
+      $('pubInfo').hidden = true;
+      $('pubDup').hidden = true;
+      $('pubDup').innerHTML = '';
+      $('pubRepInfo').hidden = false;
+      $('pubRepInfo').innerHTML = '将替换 <code>' + esc(n ? n.file : '') + '</code>（' + esc(quoteTitle(n ? n.title : '') || '—') + '）';
+      $('pubSubmit').textContent = '替换正文并提交';
+      $('pubSubmit').disabled = pubBusy;
+    } else {
+      $('pubHeadTitle').textContent = '上传笔记';
+      $('pubSub').textContent = '选一个 HTML 正文文件，填好书目信息，一次提交完成上传。';
+      $('pubMeta').hidden = false;
+      $('pubRepInfo').hidden = true;
+      $('pubInfo').hidden = false;
+      $('pubSubmit').textContent = '发布并提交';
+      fillPubCats();
+      updatePubInfo();
+      checkPubDup();
+    }
+  }
+
+  function showPub() {
+    const box = $('pubModal');
+    const wasHidden = box.hidden;
+    /* 先清掉上一次 close 排队的「隐藏」定时器（240ms 内重开会被它吃掉） */
+    if (pubTimer) { clearTimeout(pubTimer); pubTimer = null; }
+    pubToken++;
+    if (wasHidden) pubFocus = document.activeElement;
+    box.hidden = false;
+    document.body.style.overflow = 'hidden';
+    if (wasHidden) {
+      const tk = pubToken;
+      requestAnimationFrame(function () {
+        if (tk === pubToken && !box.hidden) box.classList.add('open');
+      });
+    } else {
+      box.classList.add('open');
+    }
+    if (pubMode === 'publish') {
+      const t = $('pubTitle');
+      if (t) t.focus({ preventScroll: true });
+    } else {
+      $('pubClose').focus({ preventScroll: true });
+    }
+  }
+
+  function closePub(force) {
+    const box = $('pubModal');
+    if (box.hidden && !box.classList.contains('open')) return;
+    if (pubBusy && !force) return;   // 提交中不允许关闭
+    pubToken++;                      // 作废排队中的打开 rAF
+    box.classList.remove('open');
+    document.body.style.overflow = '';
+    if (pubTimer) clearTimeout(pubTimer);
+    pubTimer = setTimeout(function () {
+      pubTimer = null;
+      if (!box.classList.contains('open')) box.hidden = true;
+    }, 240);
+    const f = pubFocus;
+    pubFocus = null;
+    if (f && document.contains(f)) {
+      try { f.focus({ preventScroll: true }); } catch (_) { /* 忽略 */ }
+    }
+  }
+
+  function openPublish() {
+    if (busy) return;
+    $('pubTitle').value = '';
+    $('pubAuthor').value = '未知作者';
+    $('pubCategory').value = activeCat || '';
+    $('pubDate').value = todayLocal();
+    $('pubRating').value = '';
+    applyPubMode('publish', null);
+    showPub();
+  }
+
+  function openReplace(n) {
+    if (!n) return;
+    if (!n.file || !/^notes\//.test(n.file)) {
+      toast('这条书目没有正文文件，无法替换', true);
+      return;
+    }
+    if (busy) return;
+    applyPubMode('replace', n);
+    showPub();
+  }
+
+  /* 选中 / 拖入文件：校验大小与类型，读取文本，发布模式下自动预填书名 */
+  async function setPubFile(file) {
+    if (!file || pubBusy) return;
+    clearPubErr();
+    const seq = ++pubFileSeq;
+    const name = String(file.name || '未命名文件');
+    const kb = Math.max(1, Math.round((file.size || 0) / 1024));
+    if ((file.size || 0) > PUB_MAX_BYTES) {
+      clearPubFile();
+      showPubErr('文件太大（' + kb + ' KB），上限 5MB');
+      return;
+    }
+    let text = '';
+    try {
+      text = await file.text();
+    } catch (err) {
+      clearPubFile();
+      showPubErr('读取文件失败：' + (err && err.message ? err.message : err));
+      return;
+    }
+    if (seq !== pubFileSeq) return;   // 期间又换了文件，丢弃过期结果
+    if (!/\.html?$/i.test(name) && text.indexOf('<') === -1) {
+      clearPubFile();
+      showPubErr('只接受 .html / .htm 文件（或内容里有 HTML 标签）');
+      return;
+    }
+    pubFileObj = { name: name, size: file.size || 0, text: text };
+    $('pubDropName').textContent = name + ' · ' + kb + ' KB';
+    $('pubDropHint').textContent = '已选中，点击或再次拖入可重新选择';
+    if (pubMode === 'publish') {
+      const t = titleFromHtml(text);
+      if (t) {
+        $('pubTitle').value = t;
+        checkPubDup();
+      }
+      updatePubInfo();
+    }
+  }
+
+  function setPubLocked(locked) {
+    $('pubClose').disabled = locked;
+    $('pubCancel').disabled = locked;
+    $('pubDrop').style.pointerEvents = locked ? 'none' : '';
+    if (locked) $('pubSubmit').disabled = true;
+  }
+
+  function unlockPub(done) {
+    busy = false;
+    pubBusy = false;
+    setPubLocked(false);
+    if (done) return;                // 成功后弹窗已关，不必再刷按钮状态
+    if (pubMode === 'publish') checkPubDup();
+    else $('pubSubmit').disabled = false;
+  }
+
+  /* 发布：新增正文 + 改 notes.json，一次提交（原子） */
+  async function doPublish() {
+    const title = $('pubTitle').value.trim();
+    const author = $('pubAuthor').value.trim() || '未知作者';
+    const category = $('pubCategory').value.trim();
+    const date = $('pubDate').value.trim();
+    const rating = $('pubRating').value.trim();
+
+    if (!pubFileObj) { showPubErr('先选择要上传的 HTML 文件'); toast('先选择要上传的 HTML 文件', true); return false; }
+    if (!title) { showPubErr('书名不能为空'); toast('书名不能为空', true); return false; }
+    if (rating && !/^\d{1,2}(\.\d)?$/.test(rating)) {
+      showPubErr('评分格式不对，应为 8.6 这样的一位小数');
+      toast('评分格式不对，应为 8.6 这样的一位小数', true);
+      return false;
+    }
+    if (rating && (Number(rating) < 0 || Number(rating) > 10)) {
+      showPubErr('评分应在 0–10 之间');
+      toast('评分应在 0–10 之间', true);
+      return false;
+    }
+    const dup = notes.find(function (n) { return asciiLower(String(n.title == null ? '' : n.title).trim()) === asciiLower(title); });
+    if (dup) {
+      showPubErr('仓库里已有同名笔记' + quoteTitle(dup.title) + '，请改书名或改用「替换它的正文」');
+      toast('仓库里已有同名笔记' + quoteTitle(dup.title), true);
+      return false;
+    }
+    clearPubErr();
+
+    /* 目录清单没读到过：提交前补拉一次。否则新 id 可能撞上仓库里未被引用的
+       孤儿正文（如 notes/note78.html），一提交就把别人还没收录的正文覆盖掉。 */
+    if (!filesKnown) {
+      await loadRepoFiles();
+      if (filesKnown) updatePubInfo();     // 拿到清单后信息行可能是另一个 id
+    }
+    if (!filesKnown) {
+      const noDir = '读不到仓库 notes/ 文件清单，为避免覆盖未收录的正文，请先点「刷新」或检查网络后再发布';
+      showPubErr(noDir);
+      toast('读不到 notes/ 文件清单，暂不提交', true);
+      return false;
+    }
+
+    const id = String(nextNoteId());
+    const path = 'notes/note' + id + '.html';
+    const entry = { id: id, title: title, file: path, date: date, category: category, author: author };
+    if (rating) entry.rating = rating;
+    const nextNotes = notes.concat([entry]).sort(function (a, b) { return Number(a.id) - Number(b.id); });
+
+    const res = await commitFiles('admin: 发布' + quoteTitle(title), [
+      { path: path, text: pubFileObj.text },
+      { path: 'notes.json', text: JSON.stringify(nextNotes, null, 2) + '\n' }
+    ]);
+
+    let refreshErr = null;
+    try {
+      await reloadNotesOnly();
+      const fname = path.slice('notes/'.length);
+      if (filesKnown && repoFiles.indexOf(fname) === -1) repoFiles.push(fname);
+    } catch (err) {
+      refreshErr = err;
+    }
+
+    editingId = null;
+    selected.clear();
+    fillCategoryOptions();
+    render();
+    closePub(true);
+    setSync('ok', '已同步 · ' + notes.length + ' 本');
+    const sha7 = String((res && res.sha) || '').slice(0, 7);
+    if (refreshErr) toast('已提交，但列表刷新失败，请点「刷新」', true);
+    else toast('已发布' + quoteTitle(title) + (sha7 ? '（' + sha7 + '）' : ''));
+    return true;
+  }
+
+  /* 替换正文：只改正文文件，不动 notes.json */
+  async function doReplace() {
+    const n = noteById(pubTargetId);
+    if (!n) { showPubErr('找不到要替换的书目'); toast('找不到要替换的书目', true); return false; }
+    if (!n.file || !/^notes\//.test(n.file)) {
+      showPubErr('这条书目没有正文文件，无法替换');
+      toast('这条书目没有正文文件，无法替换', true);
+      return false;
+    }
+    if (!pubFileObj) { showPubErr('先选择要上传的 HTML 文件'); toast('先选择要上传的 HTML 文件', true); return false; }
+    clearPubErr();
+
+    const res = await commitFiles('admin: 替换' + quoteTitle(n.title) + '的正文', [
+      { path: n.file, text: pubFileObj.text }
+    ]);
+
+    let refreshErr = null;
+    try {
+      await reloadNotesOnly();
+    } catch (err) {
+      refreshErr = err;
+    }
+
+    editingId = null;
+    selected.clear();          // 与 doPublish 一致：替换后不留选中态
+    fillCategoryOptions();
+    render();
+    closePub(true);
+    setSync('ok', '已同步 · ' + notes.length + ' 本');
+    const sha7 = String((res && res.sha) || '').slice(0, 7);
+    if (refreshErr) toast('已提交，但列表刷新失败，请点「刷新」', true);
+    else toast('已替换' + quoteTitle(n.title) + '正文' + (sha7 ? '（' + sha7 + '）' : ''));
+    return true;
+  }
+
+  function submitPub() {
+    if (busy || pubBusy) return;
+    busy = true;
+    pubBusy = true;
+    setPubLocked(true);
+    setSync('busy', '提交中…');
+    const task = pubMode === 'replace' ? doReplace() : doPublish();
+    Promise.resolve(task).then(function (done) {
+      unlockPub(done === true);
+      if (!done) setSync('ok', '已同步 · ' + notes.length + ' 本');
+    }, function (err) {
+      unlockPub(false);
+      console.error(err);
+      setSync('err', '提交失败');
+      const msg = err && err.message ? err.message : String(err);
+      showPubErr('提交失败：' + msg);
+      toast('提交失败：' + msg, true);
+    });
+  }
+
   /* ---------------- 事件绑定 ---------------- */
   function disconnect(quiet) {
     if (!$('viewer').hidden) { viewerSeq++; viewerId = null; $('viewer').hidden = true; $('viewer').classList.remove('open'); $('viewerFrame').src = 'about:blank'; document.body.style.overflow = ''; }
+    /* 体检抽屉 / 上传弹窗一并收掉（含排队中的隐藏定时器与打开 rAF），并清空内容 */
+    const ad = $('auditDrawer');
+    auditToken++;
+    if (auditTimer) { clearTimeout(auditTimer); auditTimer = null; }
+    ad.classList.remove('open');
+    ad.hidden = true;
+    $('auditBody').innerHTML = '';
+    $('auditHeadSub').textContent = '';
+    auditFocus = null;
+    const pm = $('pubModal');
+    pubToken++;
+    if (pubTimer) { clearTimeout(pubTimer); pubTimer = null; }
+    pm.classList.remove('open');
+    pm.hidden = true;
+    pubFocus = null;
+    pubBusy = false;
+    pubMode = 'publish';
+    pubTargetId = null;
+    setPubLocked(false);
+    resetPubState();
+    $('pubDup').hidden = true;
+    $('pubDup').innerHTML = '';
+    $('pubInfo').innerHTML = '';
+    $('pubRepInfo').innerHTML = '';
+    $('pubCatList').innerHTML = '';
+    $('pubTitle').value = '';
+    $('pubAuthor').value = '未知作者';
+    $('pubCategory').value = '';
+    $('pubDate').value = '';
+    $('pubRating').value = '';
+    repoFiles = []; filesKnown = false;
+    $('auditStrip').hidden = true;
+    $('auditStrip').classList.remove('ok');
+    $('auditState').textContent = '';
+    $('auditSum').textContent = '';
+    $('auditNote').hidden = true;
+    $('auditNote').textContent = '';
+    document.body.style.overflow = '';
     token = '';
     try { localStorage.removeItem(TOKEN_KEY); } catch (_) { }
     notes = []; notesSha = ''; editingId = null; selected.clear();
@@ -1214,7 +2173,22 @@ td.title button.t:hover:not(:disabled) {
     $('listPanel').hidden = true;
     $('authPanel').hidden = false;
     $('tokenInput').value = '';
+    /* 隐藏面板里的渲染结果也一并清掉，别让书目数据留在 DOM 里 */
     $('tbl').innerHTML = '';
+    $('stats').innerHTML = '';
+    $('catGrid').innerHTML = '';
+    $('countInfo').textContent = '';
+    $('bulkCount').textContent = '';
+    $('bulkbar').classList.remove('show');
+    const cl = document.getElementById('catList');   // 行内编辑里的 datalist，可能不存在
+    if (cl) cl.innerHTML = '';
+    $('pubCatList').innerHTML = '';
+    $('viewerTitle').textContent = '';
+    $('viewerMeta').innerHTML = '';
+    $('viewerError').hidden = true;
+    $('viewerError').textContent = '';
+    $('viewerLoading').hidden = true;
+    $('viewerFrame').src = 'about:blank';
     setSync('', '未连接');
     if (!quiet) toast('已断开');
   }
@@ -1234,9 +2208,13 @@ td.title button.t:hover:not(:disabled) {
     if (e.key === 'Enter') $('connectBtn').click();
   });
 
-  $('logoutBtn').addEventListener('click', function () { disconnect(false); });
+  $('logoutBtn').addEventListener('click', function () {
+    if (busy) { toast('正在提交，请稍候'); return; }   // 提交中不许断开，否则状态会错乱
+    disconnect(false);
+  });
   $('reloadBtn').addEventListener('click', withBusy(async function () {
     await reloadNotesOnly();
+    await loadRepoFiles();
     fillCategoryOptions();
     render();
     toast('已拉取最新');
@@ -1297,10 +2275,92 @@ td.title button.t:hover:not(:disabled) {
     }
   });
   document.addEventListener('keydown', function (e) {
-    if (e.key === 'Escape' && !$('viewer').hidden) {
+    if (e.key !== 'Escape') return;
+    if (pubIsOpen()) {                 // 弹窗最上层
+      e.preventDefault();
+      closePub();
+      return;
+    }
+    if (!$('auditDrawer').hidden) {
+      e.preventDefault();
+      closeAudit();
+      return;
+    }
+    if (!$('viewer').hidden) {
       e.preventDefault();
       closeViewer();
     }
+  });
+
+  /* ---------------- 数据体检抽屉 ---------------- */
+  $('auditStrip').addEventListener('click', function () { if (!busy) openAudit(); });
+  $('auditClose').addEventListener('click', closeAudit);
+  $('auditBackdrop').addEventListener('click', closeAudit);
+  $('auditBody').addEventListener('click', function (e) {
+    const item = e.target.closest('button.audit-item[data-act="audit-jump"]');
+    if (!item) return;
+    auditJump(item.getAttribute('data-kind'), item.getAttribute('data-id'));
+  });
+
+  /* ---------------- 上传 / 替换正文弹窗 ---------------- */
+  $('uploadBtn').addEventListener('click', openPublish);
+  $('pubClose').addEventListener('click', function () { closePub(); });
+  $('pubCancel').addEventListener('click', function () { closePub(); });
+  $('pubBackdrop').addEventListener('click', function () { closePub(); });
+  $('pubSubmit').addEventListener('click', submitPub);
+
+  // 拖拽区：点击选文件 + 拖入
+  $('pubDrop').addEventListener('click', function (e) {
+    if (e.target === $('pubFile')) return;   // 防止程序化 click 冒泡回来形成递归
+    if (pubBusy) return;
+    $('pubFile').click();
+  });
+  $('pubDrop').addEventListener('keydown', function (e) {
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      if (!pubBusy) $('pubFile').click();
+    }
+  });
+  $('pubFile').addEventListener('change', function () {
+    const f = this.files && this.files[0] ? this.files[0] : null;
+    if (f) setPubFile(f);
+  });
+  ['dragenter', 'dragover'].forEach(function (ev) {
+    $('pubDrop').addEventListener(ev, function (e) {
+      e.preventDefault();
+      $('pubDrop').classList.add('over');
+    });
+  });
+  $('pubDrop').addEventListener('dragleave', function (e) {
+    if (!e.relatedTarget || !$('pubDrop').contains(e.relatedTarget)) $('pubDrop').classList.remove('over');
+  });
+  $('pubDrop').addEventListener('drop', function (e) {
+    e.preventDefault();
+    $('pubDrop').classList.remove('over');
+    if (pubBusy) return;
+    const dt = e.dataTransfer;
+    const f = dt && dt.files && dt.files[0] ? dt.files[0] : null;
+    if (f) setPubFile(f);
+  });
+  // 弹窗开着时，阻止浏览器把误拖到外面的文件直接打开（会顶掉后台页）
+  ['dragover', 'drop'].forEach(function (ev) {
+    document.addEventListener(ev, function (e) { if (pubIsOpen()) e.preventDefault(); });
+  });
+
+  $('pubTitle').addEventListener('input', checkPubDup);
+
+  // 同名提示里的「改为替换它的正文」
+  $('pubDup').addEventListener('click', function (e) {
+    const btn = e.target.closest('#pubDupReplace');
+    if (!btn) return;
+    const n = noteById(btn.getAttribute('data-id'));
+    if (!n) return;
+    if (!n.file || !/^notes\//.test(n.file)) {
+      toast('这条书目没有正文文件，无法替换', true);
+      return;
+    }
+    applyPubMode('replace', n);
+    showPub();
   });
 
   $('bulkClear').addEventListener('click', function () { selected.clear(); render(); });
@@ -1332,10 +2392,18 @@ td.title button.t:hover:not(:disabled) {
       render();
     } else if (act === 'save') {
       saveItem(id);
+    } else if (act === 'replace') {
+      const n = notes.find(x => x.id === id);
+      if (!n) return;
+      if (!n.file || !/^notes\//.test(n.file)) {
+        toast('这条书目没有正文文件，无法替换', true);
+        return;
+      }
+      openReplace(n);
     } else if (act === 'del') {
       const n = notes.find(x => x.id === id);
       if (!n) return;
-      if (!confirm('确认删除《' + n.title + '》？\n会同时删除正文文件 ' + (n.file || '') + '，提交可在 GitHub 回滚。')) return;
+      if (!confirm('确认删除' + quoteTitle(n.title) + '？\n会同时删除正文文件 ' + (n.file || '') + '，提交可在 GitHub 回滚。')) return;
       deleteItems([id]);
     }
   });

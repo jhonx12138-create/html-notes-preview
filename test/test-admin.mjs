@@ -1,6 +1,6 @@
 // -*- coding: utf-8 -*-
 /**
- * 书阁后台 v1.1 —— 功能 + 布局回归（mock GitHub API，不碰真实仓库）
+ * 书阁后台 v1.3 —— 功能 + 布局 + 体检 + 上传发布 回归（mock GitHub API，不碰真实仓库）
  * ------------------------------------------------------------------
  * 覆盖：
  *   ① 未连接时页面不泄露任何书目数据
@@ -13,23 +13,57 @@
  *   ⑧ 全选 + 批量改分类 → PUT 内容正确
  *   ⑨ 桌面 1440×900 / 移动 390×844 无横向溢出，截图留档
  *   ⑩ 控制台无报错
+ *   ⑪ 数据体检条（真实数据，独立重算）
+ *   ⑫ 数据体检抽屉：分组 / 跳行内编辑 / Esc / 与预览互斥 / Esc 优先级
+ *   ⑬ 上传发布：弹窗默认值 / 书名提取 / 校验 / 同名 / 一次原子提交
+ *   ⑭ 替换正文：行内「换正文」/ 同名改替换 / 只动正文不动 notes.json
+ *   ⑮ 体检 8 类规则（构造数据集，含孤儿正文外链 / 缺正文跳转 / 无正文文件不可替换）
+ *   ⑯ 文件清单 404 降级（filesKnown=false）
+ *   ⑰ 新 ID 避撞（孤儿 notes/note78.html → 79）
+ *   ⑱ 移动 390：体检条 / 体检抽屉 / 上传弹窗无横向溢出
+ *   ⑲ 无 token 重载：不泄露、不发任何 api 请求
+ *   ⑳ 收尾：全程无未预期 console error / pageerror / api 失败
+ *   ㉑ BUG-1 回归：关闭动画 240ms 窗口内重开抽屉/弹窗不被旧定时器吃掉
+ *   ㉒ BUG-2 回归：清单读不到时提交不撞孤儿正文（note78 → note79，失败不提交不丢数据）
+ *   ㉓ BUG-3 回归：rating="0" 总览算缺评分、体检报评分格式异常（口径一致）
+ *   ㉔ BUG-4 回归：书名号只包一层（commit / toast / 信息行均无《《）
+ *   ㉕ BUG-5 回归：断开后 DOM 全清（可见文本无分类/书名/正文残留）
+ *   ㉖ BUG-6 回归：带 token 冷启动失败 → 授权面板可见、可重新连接
+ *   ㉗ BUG-7 回归：提交中点「断开」被拦下（busy 保护），数据不丢
+ *
+ * mock 升级为「虚拟仓库」：一份 files: Map<path, text>，blob / tree / commit 走
+ * Git Data API 时把 tree entries 真正落到虚拟仓库，notes.json 与 notes/ 目录清单
+ * 都从虚拟仓库派生 —— 发布 / 替换 / 删除之后的页面状态才是真的。
  *
  * 运行：
  *   NODE_PATH=/Users/xuezhiyong/.workbuddy/binaries/node/workspace/node_modules \
  *   node test/test-admin.mjs
  */
 import puppeteer from 'puppeteer';
-import { mkdirSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, existsSync, readFileSync, writeFileSync, mkdtempSync, rmSync } from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 
 const BASE = process.env.BASE || 'http://127.0.0.1:8899/admin/index.html';
-const CHROME = '/Users/xuezhiyong/.cache/puppeteer/chrome/mac_arm-149.0.7827.22/chrome-mac-arm64/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing';
+/* 浏览器路径可用环境变量覆盖：CHROME_BIN + CHROME_SHELL=1 时走 chrome-headless-shell
+   （本机 Chrome new-headless 偶尔不出帧、screenshot / rAF 卡死时用这个兜底） */
+const CHROME = process.env.CHROME_BIN || '/Users/xuezhiyong/.cache/puppeteer/chrome/mac_arm-149.0.7827.22/chrome-mac-arm64/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing';
+const HEADLESS = process.env.CHROME_SHELL ? 'shell' : 'new';
 const SHOTS = path.resolve('shots');
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 if (!existsSync(SHOTS)) mkdirSync(SHOTS, { recursive: true });
 
 const NOTES = JSON.parse(readFileSync(path.resolve('notes.json'), 'utf8'));
 const CAT_ORDER = ['AI与科技', '数学', '政治与经济', '社会与文化', '组织与管理', '商业与市场', '认知与心理', '通识与科普', '金融与财务', '其他'];
+const GH_BLOB_BASE = 'https://github.com/jhonx12138-create/html-notes-preview/blob/main/notes/';
+
+/* ---------- 临时上传文件（跑完即删） ---------- */
+const TMP = mkdtempSync(path.join(os.tmpdir(), 'shuge-qa-'));
+function tmpFile(name, content) {
+  const p = path.join(TMP, name);
+  writeFileSync(p, content);
+  return p;
+}
 
 /* ---------- 期望值（从 notes.json 直接算） ---------- */
 const exp = (() => {
@@ -59,6 +93,91 @@ const exp = (() => {
   };
 })();
 
+/* ---------- 体检期望值（独立重算，与页面实现无关） ---------- */
+const AUDIT_ORDER = [
+  { key: 'rating', name: '缺评分' },
+  { key: 'author', name: '未知作者' },
+  { key: 'file', name: '缺正文' },
+  { key: 'date', name: '缺日期' },
+  { key: 'category', name: '未分类' },
+  { key: 'badrating', name: '评分格式异常' },
+  { key: 'dup', name: '标题重复' },
+  { key: 'orphan', name: '孤儿正文' }
+];
+
+/**
+ * @param {Array} list notes.json 的内容
+ * @param {Array|null} files notes/ 下的文件名清单（basename）；null 表示清单读不到
+ */
+function auditOf(list, files) {
+  const base = p => String(p == null ? '' : p).split('/').pop();
+  const asciiLower = s => String(s == null ? '' : s).replace(/[A-Z]/g, c => c.toLowerCase());
+  const knownFiles = files == null ? null : new Set(files);
+  const buckets = { rating: [], author: [], file: [], date: [], category: [], badrating: [], dup: [], orphan: [] };
+
+  const dupMap = new Map();
+  for (const n of list) {
+    const k = asciiLower(String(n.title == null ? '' : n.title).trim());
+    if (!k) continue;
+    if (!dupMap.has(k)) dupMap.set(k, []);
+    dupMap.get(k).push(n);
+  }
+
+  for (const n of list) {
+    const raw = n.rating == null ? '' : String(n.rating).trim();
+    if (!raw) buckets.rating.push(n);
+    else if (!/^\d{1,2}(\.\d)?$/.test(raw) || Number(raw) <= 0 || Number(raw) > 10) buckets.badrating.push(n);
+
+    const author = String(n.author == null ? '' : n.author).trim();
+    if (!author || author === '未知作者') buckets.author.push(n);
+
+    const file = String(n.file == null ? '' : n.file).trim();
+    if (!file || !/^notes\//.test(file) || (knownFiles && !knownFiles.has(base(file)))) buckets.file.push(n);
+
+    const date = String(n.date == null ? '' : n.date).trim();
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) buckets.date.push(n);
+
+    const cat = String(n.category == null ? '' : n.category).trim();
+    if (!cat) buckets.category.push(n);
+
+    const tk = asciiLower(String(n.title == null ? '' : n.title).trim());
+    const same = tk ? dupMap.get(tk) : null;
+    if (same && same.length > 1) buckets.dup.push(n);
+  }
+
+  if (knownFiles) {
+    const ref = new Set(list.map(n => base(n.file).toLowerCase()));
+    for (const f of files) {
+      if (!/\.html?$/i.test(f)) continue;
+      if (!ref.has(String(f).toLowerCase())) buckets.orphan.push('notes/' + f);
+    }
+  }
+
+  const groups = AUDIT_ORDER.map(d => ({ key: d.key, name: d.name, items: buckets[d.key] }))
+    .filter(g => g.items.length > 0);
+  const total = groups.reduce((s, g) => s + g.items.length, 0);
+  const sumText = groups.map(g => g.name + ' ' + g.items.length).join(' · ');
+  return { buckets, groups, total, sumText };
+}
+
+/* 新书 id 期望值：max(notes 里的 id, notes/ 下 noteN.html 的 N) + 1，并避撞 */
+function nextNoteIdOf(list, files) {
+  let max = 0;
+  for (const n of list) {
+    const v = Number(String(n.id == null ? '' : n.id).replace(/[^\d]/g, ''));
+    if (isFinite(v) && v > max) max = v;
+  }
+  for (const f of (files || [])) {
+    const m = /^note(\d+)\.html$/i.exec(String(f));
+    if (m) { const v = Number(m[1]); if (isFinite(v) && v > max) max = v; }
+  }
+  const takenIds = new Set(list.map(n => String(n.id)));
+  const takenFiles = new Set((files || []).map(f => String(f).toLowerCase()));
+  let id = max + 1;
+  while (takenIds.has(String(id)) || takenFiles.has(('note' + id + '.html').toLowerCase())) id++;
+  return id;
+}
+
 /* ---------- 断言 ---------- */
 const results = [];
 const ok = (name, pass, extra = '') => {
@@ -73,10 +192,54 @@ async function waitUntil(fn, timeout = 8000, step = 80) {
   }
   return false;
 }
+/* 书名统一带一层《》：与后台 quoteTitle() 同规则（title 自带《》时不重复包一层） */
+const qt = (t) => {
+  const s = String(t == null ? '' : t).trim();
+  return (s.startsWith('《') && s.endsWith('》')) ? s : '《' + s + '》';
+};
 
-/* ---------- mock GitHub API ---------- */
-function makeMock() {
-  const state = { puts: [], notesB64: Buffer.from(JSON.stringify(NOTES, null, 2) + '\n').toString('base64'), sha: 'sha_notes_1', shaSeq: 1, failNote: '' };
+/* ---------- mock GitHub API（虚拟仓库） ---------- */
+function makeMock(setup) {
+  setup = setup || {};
+  const baseNotes = setup.notes || NOTES;
+  const state = {
+    files: new Map(),          // 虚拟仓库：path -> 文本内容
+    blobs: new Map(),          // blob sha -> 文本内容
+    trees: new Map(),          // tree sha -> entries
+    puts: [],                  // PUT /contents/notes.json 的请求体
+    commits: [],               // { sha, message, entries, parents }
+    sha: 'sha_notes_1',        // notes.json 当前的 blob sha（PUT 乐观锁要带）
+    shaSeq: 1,
+    blobSeq: 0,
+    treeSeq: 0,
+    commitSeq: 0,
+    commitSha: 'headsha',
+    tree: null,
+    commit: null,
+    failNote: '',
+    notesDirStatus: setup.notesDirStatus || 200,   // 注入 404 → filesKnown=false
+    notesStatus: 200,                             // 注入 500 → 启动/连接失败（BUG-6 回归用）
+    delayMs: 0,                                   // 写请求延迟（BUG-7 回归用：提交中点断开）
+    apiCalls: 0
+  };
+
+  /* --- 虚拟仓库初始化 --- */
+  state.files.set('notes.json', JSON.stringify(baseNotes, null, 2) + '\n');
+  const createFiles = setup.createFiles !== undefined
+    ? setup.createFiles
+    : baseNotes.map(n => String(n.file || '')).filter(Boolean);
+  for (const p of createFiles) {
+    state.files.set(p, '<!doctype html><html><head><meta charset="utf-8"><title>mock ' + p + '</title></head><body><h1>mock</h1></body></html>');
+  }
+  for (const f of (setup.extraFiles || [])) {
+    state.files.set('notes/' + f, '<!doctype html><html><head><meta charset="utf-8"><title>mock orphan ' + f + '</title></head><body><h1>orphan</h1></body></html>');
+  }
+
+  /** notes/ 目录下的文件名（从虚拟仓库派生） */
+  const repoFiles = () => Array.from(state.files.keys())
+    .filter(p => p.indexOf('notes/') === 0)
+    .map(p => p.slice('notes/'.length));
+
   const CORS = {
     'access-control-allow-origin': '*',
     'access-control-allow-headers': '*',
@@ -84,47 +247,110 @@ function makeMock() {
     'access-control-max-age': '600'
   };
   const json = (body, status = 200) => ({ status, contentType: 'application/json', headers: CORS, body: JSON.stringify(body) });
+  const REPO = '/repos/jhonx12138-create/html-notes-preview';
 
   function handle(url, method, postData) {
     const u = new URL(url);
     const p = u.pathname;
+    state.apiCalls++;
     if (method === 'OPTIONS') return { status: 204, headers: CORS, body: '' };
-    if (p === '/repos/jhonx12138-create/html-notes-preview' && method === 'GET') {
+    if (p === REPO && method === 'GET') {
       return json({ full_name: 'jhonx12138-create/html-notes-preview', permissions: { admin: true, push: true, pull: true } });
     }
-    if (p === '/repos/jhonx12138-create/html-notes-preview/contents/notes.json' && method === 'GET') {
-      return json({ name: 'notes.json', sha: state.sha, encoding: 'base64', content: state.notesB64 });
+    if (p === REPO + '/contents/notes.json' && method === 'GET') {
+      if (state.notesStatus !== 200) return json({ message: 'mock 注入失败' }, state.notesStatus);
+      return json({
+        name: 'notes.json',
+        sha: state.sha,
+        encoding: 'base64',
+        content: Buffer.from(state.files.get('notes.json') || '[]', 'utf8').toString('base64')
+      });
     }
-    if (p === '/repos/jhonx12138-create/html-notes-preview/contents/notes.json' && method === 'PUT') {
+    /* notes/ 目录清单（后台「数据体检」用）：从虚拟仓库派生 */
+    if (p === REPO + '/contents/notes' && method === 'GET') {
+      if (state.notesDirStatus !== 200) return json({ message: 'Not Found' }, state.notesDirStatus);
+      return json(repoFiles().map(name => ({ type: 'file', name, path: 'notes/' + name })));
+    }
+    if (p === REPO + '/contents/notes.json' && method === 'PUT') {
       const body = JSON.parse(postData || '{}');
       state.puts.push(body);
+      /* 真实仓库里 PUT 会改掉文件内容：虚拟仓库同步写入 */
+      state.files.set('notes.json', Buffer.from(String(body.content || ''), 'base64').toString('utf8'));
       state.shaSeq++;
       state.sha = 'sha_notes_' + state.shaSeq;
       return json({ content: { sha: state.sha }, commit: { sha: 'deadbeef' + state.shaSeq } });
     }
-    if (p === '/repos/jhonx12138-create/html-notes-preview/git/ref/heads/main') {
+    if (p === REPO + '/git/ref/heads/main') {
       return json({ object: { sha: 'headsha' } });
     }
-    if (p === '/repos/jhonx12138-create/html-notes-preview/git/commits/headsha') {
+    if (p === REPO + '/git/commits/headsha') {
       return json({ tree: { sha: 'treesha' } });
     }
-    if (p === '/repos/jhonx12138-create/html-notes-preview/git/blobs' && method === 'POST') {
-      return json({ sha: 'blobsha' });
+    if (p === REPO + '/git/blobs' && method === 'POST') {
+      const b = JSON.parse(postData || '{}');
+      const text = b.encoding === 'base64'
+        ? Buffer.from(String(b.content || ''), 'base64').toString('utf8')
+        : String(b.content == null ? '' : b.content);
+      const sha = 'blob' + String(++state.blobSeq).padStart(4, '0') + '0000000000000000000000';
+      state.blobs.set(sha, text);
+      return json({ sha });
     }
-    if (p === '/repos/jhonx12138-create/html-notes-preview/git/trees' && method === 'POST') {
-      state.tree = JSON.parse(postData || '{}');
-      return json({ sha: 'newtree' });
+    if (p === REPO + '/git/trees' && method === 'POST') {
+      const b = JSON.parse(postData || '{}');
+      state.tree = b;
+      const sha = 'newtree' + (++state.treeSeq);
+      state.trees.set(sha, Array.isArray(b.tree) ? b.tree : []);
+      return json({ sha });
     }
-    if (p === '/repos/jhonx12138-create/html-notes-preview/git/commits' && method === 'POST') {
-      state.commit = JSON.parse(postData || '{}');
-      return json({ sha: 'newcommit' });
+    if (p === REPO + '/git/commits' && method === 'POST') {
+      const b = JSON.parse(postData || '{}');
+      state.commit = b;
+      const sha = 'mockc' + String(++state.commitSeq).padStart(2, '0') + '0000000000000000000';
+      state.commitSha = sha;
+      /* 关键：把 tree entries 真正落到虚拟仓库（sha:null 即删除） */
+      const entries = state.trees.get(b.tree) || [];
+      for (const e of entries) {
+        if (e.sha === null) state.files.delete(e.path);
+        else state.files.set(e.path, state.blobs.has(e.sha) ? state.blobs.get(e.sha) : '');
+      }
+      if (entries.some(e => e.path === 'notes.json' && e.sha !== null)) {
+        state.shaSeq++;
+        state.sha = 'sha_notes_' + state.shaSeq;
+      }
+      state.commits.push({
+        sha,
+        message: b.message,
+        parents: b.parents || [],
+        entries: entries.map(e => ({ path: e.path, sha: e.sha, mode: e.mode, type: e.type }))
+      });
+      return json({ sha });
     }
-    if (p === '/repos/jhonx12138-create/html-notes-preview/git/refs/heads/main' && method === 'PATCH') {
-      return json({ object: { sha: 'newcommit' } });
+    if (p === REPO + '/git/refs/heads/main' && method === 'PATCH') {
+      return json({ object: { sha: state.commitSha } });
     }
     return json({ message: 'mock 未覆盖: ' + method + ' ' + p }, 404);
   }
-  return { state, handle };
+  return { state, handle, repoFiles };
+}
+
+/**
+ * 把 api.github.com 请求接到 mock 上并直接 respond。
+ * 返回 true 表示已处理（调用方不必再 continue）。
+ * state.delayMs > 0 时，写请求（POST/PUT/PATCH，blob 除外）延迟响应 —— 用来复现「提交中点断开」。
+ */
+function makeResponder(mock) {
+  return (req) => {
+    const url = req.url();
+    if (!url.startsWith('https://api.github.com/')) return false;
+    const r = mock.handle(url, req.method(), req.postData());
+    const isWrite = req.method() === 'POST' || req.method() === 'PUT' || req.method() === 'PATCH';
+    if (mock.state.delayMs && isWrite && !/\/git\/blobs$/.test(url)) {
+      setTimeout(() => { try { req.respond(r); } catch (_) { } }, mock.state.delayMs);
+    } else {
+      req.respond(r);
+    }
+    return true;
+  };
 }
 
 /* ---------- 页面内读取辅助 ---------- */
@@ -169,8 +395,111 @@ async function snapshot(page) {
   });
 }
 
+/** 数据体检条 + 体检抽屉 的状态快照 */
+async function auditSnap(page) {
+  return page.evaluate(() => {
+    const strip = document.getElementById('auditStrip');
+    const drawer = document.getElementById('auditDrawer');
+    const panel = document.querySelector('#auditDrawer .audit-panel');
+    const body = document.getElementById('auditBody');
+    const groups = Array.from(body.querySelectorAll('section.audit-group')).map(sec => ({
+      name: sec.querySelector('.ag-name').textContent,
+      pill: sec.querySelector('.ag-pill').textContent,
+      tip: sec.querySelector('.ag-tip').textContent,
+      items: Array.from(sec.querySelectorAll('.audit-item')).map(it => ({
+        tag: it.tagName.toLowerCase(),
+        id: it.getAttribute('data-id'),
+        kind: it.getAttribute('data-kind'),
+        text: it.textContent
+      }))
+    }));
+    const links = Array.from(body.querySelectorAll('a.ai-link')).map(a => ({
+      href: a.getAttribute('href'),
+      target: a.getAttribute('target'),
+      rel: a.getAttribute('rel'),
+      text: a.textContent
+    }));
+    return {
+      hidden: strip.hidden,
+      ok: strip.classList.contains('ok'),
+      isButton: strip.tagName.toLowerCase() === 'button',
+      inStats: !!document.querySelector('#stats #auditStrip'),
+      statCount: document.querySelectorAll('#stats .stat').length,
+      state: document.getElementById('auditState').textContent,
+      sum: document.getElementById('auditSum').textContent,
+      noteHidden: document.getElementById('auditNote').hidden,
+      noteText: document.getElementById('auditNote').textContent,
+      drawerHidden: drawer.hidden,
+      drawerOpen: drawer.classList.contains('open'),
+      panelRole: panel.getAttribute('role'),
+      panelModal: panel.getAttribute('aria-modal'),
+      panelLabelledby: panel.getAttribute('aria-labelledby'),
+      drawerSub: document.getElementById('auditHeadSub').textContent,
+      bodyOverflow: document.body.style.overflow,
+      activeId: document.activeElement && document.activeElement.id,
+      groups,
+      links,
+      itemTotal: body.querySelectorAll('.audit-item').length
+    };
+  });
+}
+
+/** 另开一个页面（独立 console / 请求计数） */
+async function openPage(browser, mock, viewport, opts) {
+  const page = await browser.newPage();
+  await page.setViewport(viewport || { width: 1440, height: 900, deviceScaleFactor: 1 });
+  if (opts && opts.token) {
+    /* 带 token 启动（模拟「上次已授权」的冷启动） */
+    await page.evaluateOnNewDocument((t) => { try { localStorage.setItem('shuge-admin-token', t); } catch (_) { } }, opts.token);
+  } else {
+    /* localStorage 是同源的：别的页面里存过令牌会影响这个页面的启动状态，先清掉 */
+    await page.evaluateOnNewDocument(() => { try { localStorage.removeItem('shuge-admin-token'); } catch (_) { } });
+  }
+  const errs = { console: [], pageerr: [], failed: [], sandboxBlocked: 0, expected404: 0, injected5xx: 0 };
+  page.on('console', m => {
+    if (m.type() !== 'error') return;
+    const t = m.text();
+    if (/Blocked script execution.*sandboxed/i.test(t)) { errs.sandboxBlocked++; return; }
+    if (/Failed to load resource.*404/i.test(t)) { errs.expected404++; return; }
+    if (/Failed to load resource.*5\d\d/i.test(t)) { errs.injected5xx++; return; }
+    errs.console.push(t);
+  });
+  page.on('pageerror', e => errs.pageerr.push(e.message));
+  page.on('requestfailed', r => { if (/api\.github\.com/.test(r.url())) errs.failed.push(r.url() + ' ' + (r.failure() || {}).errorText); });
+  await page.setRequestInterception(true);
+  const respond = makeResponder(mock);
+  page.on('request', req => { if (!respond(req)) req.continue(); });
+  return { page, errs };
+}
+
+/** 在授权页粘贴令牌并连接，等列表渲染完成 */
+async function connect(page, token) {
+  await page.type('#tokenInput', token || 'github_pat_mock_token_for_test');
+  await page.click('#connectBtn');
+  return waitUntil(() => page.evaluate(() => {
+    const lp = document.getElementById('listPanel');
+    return !!lp && !lp.hidden && document.querySelectorAll('#tbl tbody.group').length > 0;
+  }), 10000);
+}
+
+const toastOf = (page) => page.evaluate(() => document.getElementById('toast').textContent);
+
+/** 先把元素滚到视口中间再点（页面顶栏是 sticky 的，直接 click 可能被顶栏挡掉） */
+async function clickIn(page, selector) {
+  const found = await page.evaluate((s) => {
+    const el = document.querySelector(s);
+    if (!el) return false;
+    el.scrollIntoView({ block: 'center', inline: 'center' });
+    return true;
+  }, selector);
+  if (!found) return false;
+  await sleep(90);
+  await page.click(selector);
+  return true;
+}
+
 async function main() {
-  const browser = await puppeteer.launch({ executablePath: CHROME, headless: 'new', args: ['--no-sandbox', '--font-render-hinting=none'] });
+  const browser = await puppeteer.launch({ executablePath: CHROME, headless: HEADLESS, args: ['--no-sandbox', '--font-render-hinting=none'] });
   const page = await browser.newPage();
   await page.setViewport({ width: 1440, height: 900, deviceScaleFactor: 1 });
   const mock = makeMock();
@@ -188,12 +517,11 @@ async function main() {
   const noteHits = [];
   page.on('response', r => { if (/\/notes\/note\d+\.html/.test(r.url())) noteHits.push({ url: r.url(), status: r.status() }); });
   await page.setRequestInterception(true);
+  const respondMain = makeResponder(mock);
   page.on('request', req => {
+    if (respondMain(req)) return;
     const url = req.url();
-    if (url.startsWith('https://api.github.com/')) {
-      const r = mock.handle(url, req.method(), req.postData());
-      req.respond(r);
-    } else if (mock.state.failNote && url.includes(mock.state.failNote)) {
+    if (mock.state.failNote && url.includes(mock.state.failNote)) {
       req.respond({ status: 404, contentType: 'text/html', headers: { 'access-control-allow-origin': '*' }, body: 'Not Found' });
     } else {
       req.continue();
@@ -228,6 +556,157 @@ async function main() {
   ok('② 平均评分 = ' + exp.avg, s.stats[2].val === exp.avg + '分', s.stats[2].val);
   ok('② 缺评分 = ' + exp.missing, s.stats[3].val === exp.missing + '本', s.stats[3].val);
   ok('② 评分覆盖率文案正确', s.stats[2].sub.includes('已评 ' + exp.rated + ' 本') && s.stats[2].sub.includes('覆盖'), s.stats[2].sub);
+
+  /* ---------- ⑪ 数据体检条（真实数据、首次连接后） ---------- */
+  const expAudit0 = auditOf(NOTES, mock.repoFiles());
+  let as = await auditSnap(page);
+  ok('⑪ 连接后「数据体检」条可见', as.hidden === false && as.isButton === true, JSON.stringify({ hidden: as.hidden, tag: as.isButton }));
+  ok('⑪ 体检条不在 #stats 里，#stats .stat 仍恰好 4 个', as.inStats === false && as.statCount === 4, `inStats=${as.inStats} stat=${as.statCount}`);
+  ok('⑪ 真实数据独立重算：缺评分 12 · 未知作者 6 · 合计 18',
+    expAudit0.buckets.rating.length === 12 && expAudit0.buckets.author.length === 6 && expAudit0.total === 18,
+    `${expAudit0.buckets.rating.length}/${expAudit0.buckets.author.length}/${expAudit0.total}`);
+  ok('⑪ 体检状态文案与计数一致', as.state === '发现 ' + expAudit0.total + ' 项待整理', as.state);
+  ok('⑪ 体检明细只报缺评分/未知作者（无缺正文、无孤儿等误报）', as.sum === '缺评分 12 · 未知作者 6' && as.sum === expAudit0.sumText, as.sum);
+  ok('⑪ 文件清单已读取 → 降级提示隐藏、非「全部通过」态', as.noteHidden === true && as.ok === false, JSON.stringify({ note: as.noteHidden, ok: as.ok }));
+
+  /* ---------- ⑫ 数据体检抽屉 ---------- */
+  await page.evaluate(() => document.getElementById('auditStrip').focus());
+  await page.click('#auditStrip');
+  await sleep(340);
+  as = await auditSnap(page);
+  ok('⑫ 点体检条 → 抽屉打开、锁页面滚动、role=dialog/aria-modal',
+    as.drawerHidden === false && as.drawerOpen === true && as.bodyOverflow === 'hidden'
+    && as.panelRole === 'dialog' && as.panelModal === 'true' && as.panelLabelledby === 'auditHeadTitle',
+    JSON.stringify({ h: as.drawerHidden, o: as.drawerOpen, ov: as.bodyOverflow, r: as.panelRole, m: as.panelModal, l: as.panelLabelledby }));
+  ok('⑫ 抽屉分组 = 2 组、条目 = 18 条（缺评分:12 · 未知作者:6）',
+    as.groups.length === 2 && as.itemTotal === 18 && as.groups.map(g => g.name + ':' + g.pill).join(',') === '缺评分:12,未知作者:6',
+    `groups=${as.groups.map(g => g.name + ':' + g.pill).join(',')} items=${as.itemTotal}`);
+  ok('⑫ 抽屉副标题与计数一致', as.drawerSub === '共 18 项待整理', as.drawerSub);
+  ok('⑫ 打开时焦点落在关闭按钮', as.activeId === 'auditClose', as.activeId);
+  await page.screenshot({ path: path.join(SHOTS, 'admin-v13-audit-drawer-desktop.png') });
+
+  // 点「缺评分」条目 → 关抽屉 / 清筛选 / 打开行内编辑 / 聚焦评分框
+  const missId = expAudit0.buckets.rating[0].id;
+  await page.evaluate(() => { document.getElementById('q').value = 'AI'; document.getElementById('q').dispatchEvent(new Event('input', { bubbles: true })); });
+  await sleep(120);
+  await page.click(`#auditBody button.audit-item[data-kind="rating"][data-id="${missId}"]`);
+  await sleep(420);
+  const jumpRating = await page.evaluate((id) => {
+    const ed = document.querySelector('#tbl tr.editor');
+    const inp = document.getElementById('e-rating');
+    const row = document.querySelector(`#tbl tr.note-row[data-id="${id}"]`);
+    return {
+      drawerHidden: document.getElementById('auditDrawer').hidden,
+      overflow: document.body.style.overflow,
+      q: document.getElementById('q').value,
+      clearHidden: document.getElementById('clearFilters').hidden,
+      hasEditor: !!ed,
+      editorForRow: !!row,
+      eTitle: (document.getElementById('e-title') || {}).value,
+      activeId: document.activeElement && document.activeElement.id,
+      focusedIsRating: document.activeElement === inp
+    };
+  }, missId);
+  ok('⑫ 点「缺评分」条目 → 抽屉关闭、滚动恢复、搜索框已清空',
+    jumpRating.drawerHidden === true && jumpRating.overflow === '' && jumpRating.q === '' && jumpRating.clearHidden === true,
+    JSON.stringify({ h: jumpRating.drawerHidden, ov: jumpRating.overflow, q: jumpRating.q, cf: jumpRating.clearHidden }));
+  ok('⑫ 点「缺评分」条目 → 该行行内编辑打开并聚焦评分输入框',
+    jumpRating.hasEditor === true && jumpRating.editorForRow === true && jumpRating.focusedIsRating === true && jumpRating.activeId === 'e-rating',
+    JSON.stringify({ ed: jumpRating.hasEditor, f: jumpRating.focusedIsRating, a: jumpRating.activeId, t: jumpRating.eTitle }));
+
+  // 点「未知作者」条目 → 聚焦作者框
+  const auId = expAudit0.buckets.author[0].id;
+  await page.click('#auditStrip');
+  await sleep(340);
+  await page.click(`#auditBody button.audit-item[data-kind="author"][data-id="${auId}"]`);
+  await sleep(420);
+  const jumpAuthor = await page.evaluate(() => ({
+    drawerHidden: document.getElementById('auditDrawer').hidden,
+    activeId: document.activeElement && document.activeElement.id,
+    isAuthor: document.activeElement === document.getElementById('e-author'),
+    eAuthor: (document.getElementById('e-author') || {}).value
+  }));
+  ok('⑫ 点「未知作者」条目 → 聚焦作者输入框',
+    jumpAuthor.drawerHidden === true && jumpAuthor.isAuthor === true && jumpAuthor.activeId === 'e-author',
+    JSON.stringify(jumpAuthor));
+  // 收掉编辑行
+  await page.click('button[data-act="cancel"]');
+  await sleep(160);
+  ok('⑫ 取消编辑后编辑表单收起', await page.evaluate(() => !document.getElementById('e-title')));
+
+  // Esc 关闭抽屉并恢复滚动 / 焦点
+  await page.evaluate(() => document.getElementById('auditStrip').focus());
+  await page.click('#auditStrip');
+  await sleep(340);
+  await page.keyboard.press('Escape');
+  await sleep(420);
+  const escDrawer = await page.evaluate(() => ({
+    hidden: document.getElementById('auditDrawer').hidden,
+    open: document.getElementById('auditDrawer').classList.contains('open'),
+    overflow: document.body.style.overflow,
+    activeId: document.activeElement && document.activeElement.id
+  }));
+  ok('⑫ Esc 关闭体检抽屉：抽屉隐藏、滚动恢复、焦点回到体检条',
+    escDrawer.hidden === true && escDrawer.open === false && escDrawer.overflow === '' && escDrawer.activeId === 'auditStrip',
+    JSON.stringify(escDrawer));
+
+  // 与 #viewer 互斥：先开预览，再点体检条
+  await page.click('#tbl tr.note-row[data-id="2"] button.t');
+  const vOpen0 = await waitUntil(() => page.evaluate(() => document.getElementById('viewer').classList.contains('open') && document.getElementById('viewerLoading').hidden), 8000);
+  await page.evaluate(() => document.getElementById('auditStrip').click());
+  await sleep(420);
+  const mixA = await page.evaluate(() => ({
+    viewerHidden: document.getElementById('viewer').hidden,
+    viewerOpen: document.getElementById('viewer').classList.contains('open'),
+    drawerHidden: document.getElementById('auditDrawer').hidden,
+    drawerOpen: document.getElementById('auditDrawer').classList.contains('open'),
+    overflow: document.body.style.overflow
+  }));
+  ok('⑫ 先开预览再点体检条 → 预览关闭、体检抽屉打开（互斥）',
+    vOpen0 === true && mixA.viewerHidden === true && mixA.viewerOpen === false
+    && mixA.drawerHidden === false && mixA.drawerOpen === true && mixA.overflow === 'hidden',
+    JSON.stringify(mixA));
+  // 反向：体检抽屉开着时点书名 → 抽屉关、预览开
+  await page.evaluate(() => document.querySelector('#tbl tr.note-row[data-id="2"] button.t').click());
+  const vOpen1 = await waitUntil(() => page.evaluate(() => document.getElementById('viewer').classList.contains('open') && document.getElementById('viewerLoading').hidden), 8000);
+  await sleep(360);
+  const mixB = await page.evaluate(() => ({
+    viewerHidden: document.getElementById('viewer').hidden,
+    drawerHidden: document.getElementById('auditDrawer').hidden,
+    overflow: document.body.style.overflow
+  }));
+  ok('⑫ 体检抽屉开着时点书名 → 抽屉关闭、预览打开（互斥）',
+    vOpen1 === true && mixB.drawerHidden === true && mixB.viewerHidden === false && mixB.overflow === 'hidden',
+    JSON.stringify(mixB));
+  await page.click('#viewerClose');
+  await sleep(360);
+
+  // Esc 优先级：上传弹窗 > 体检抽屉 > 预览
+  await page.click('#uploadBtn');
+  await sleep(340);
+  await page.evaluate(() => document.getElementById('auditStrip').click());
+  await sleep(360);
+  const layer0 = await page.evaluate(() => ({
+    pub: !document.getElementById('pubModal').hidden,
+    pubOpen: document.getElementById('pubModal').classList.contains('open'),
+    drawer: !document.getElementById('auditDrawer').hidden && document.getElementById('auditDrawer').classList.contains('open')
+  }));
+  ok('⑫ 上传弹窗与体检抽屉可同时存在（弹窗在最上层）', layer0.pub === true && layer0.pubOpen === true && layer0.drawer === true, JSON.stringify(layer0));
+  await page.keyboard.press('Escape');
+  await sleep(360);
+  const layer1 = await page.evaluate(() => ({
+    pub: !document.getElementById('pubModal').hidden,
+    drawer: !document.getElementById('auditDrawer').hidden
+  }));
+  ok('⑫ Esc 第一次只关上传弹窗，体检抽屉仍在', layer1.pub === false && layer1.drawer === true, JSON.stringify(layer1));
+  await page.keyboard.press('Escape');
+  await sleep(360);
+  const layer2 = await page.evaluate(() => ({
+    pub: !document.getElementById('pubModal').hidden,
+    drawer: !document.getElementById('auditDrawer').hidden,
+    overflow: document.body.style.overflow
+  }));
+  ok('⑫ Esc 第二次关体检抽屉并恢复滚动', layer2.pub === false && layer2.drawer === false && layer2.overflow === '', JSON.stringify(layer2));
 
   /* ---------- ③ 分类汇总卡 ---------- */
   ok('③ 分类卡数量 = ' + exp.catCount, s.cards.length === exp.catCount, String(s.cards.length));
@@ -523,11 +1002,1011 @@ async function main() {
   ok('⑩ 无 JS 报错 / 无 api 请求失败', errors.console.length === 0 && errors.pageerr.length === 0 && errors.failed.length === 0, JSON.stringify(errors));
   ok('⑩ 正文内联脚本确实被 sandbox 拦截（不再执行）', errors.sandboxBlocked > 0, 'blocked=' + errors.sandboxBlocked);
   ok('⑩ 404 只来自故障注入那一次', errors.expected404 === 1, '404=' + errors.expected404);
+  const errs404Base = errors.expected404;
+
+  /* ==================================================================
+     以下为 v1.3 增量：上传发布 / 替换正文 / 体检规则 / 降级 / 移动端 / 安全
+     ================================================================== */
+
+  /* ---------- 临时上传文件 ---------- */
+  const F_BOOK78 = tmpFile('book78.html', '<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><title>\n  新书 &amp; 测试\n  副标题 </title></head><body><h1>h1 里的书名</h1><p>正文 body 78</p></body></html>');
+  const F_H1ONLY = tmpFile('book-h1.html', '<!doctype html><html><head><meta charset="utf-8"></head><body><h1>只有大标题 <b>的书</b></h1><p>没有 title 标签</p></body></html>');
+  const F_NOTHTML = tmpFile('notes.txt', 'plain text, no tag at all');
+  const F_NEWBODY = tmpFile('newbody.html', '<!doctype html><html><head><meta charset="utf-8"><title>替换后的正文</title></head><body><h1>REPLACED BODY v2</h1></body></html>');
+  const F_NEWBODY2 = tmpFile('newbody2.html', '<!doctype html><html><head><meta charset="utf-8"><title>同名替换正文</title></head><body><h1>REPLACED BY DUP PATH</h1></body></html>');
+
+  /* ---------- 重新连接（桌面） ---------- */
+  await page.setViewport({ width: 1440, height: 900, deviceScaleFactor: 1 });
+  await sleep(200);
+  const reconnected = await connect(page);
+  ok('⑬ 重新连接成功（列表回来）', reconnected === true);
+  const repoNotesAtReconnect = JSON.parse(mock.state.files.get('notes.json'));
+  ok('⑬ 重连后仓库 notes.json 来自虚拟仓库（76 条，含 ⑦⑧ 的改动）',
+    repoNotesAtReconnect.length === 76 && repoNotesAtReconnect.find(n => n.id === '1').title === '后台回归测试书名'
+    && repoNotesAtReconnect.every(n => n.category === '数学'),
+    `len=${repoNotesAtReconnect.length}`);
+
+  /* ---------- ⑬ 上传发布弹窗 ---------- */
+  const expectNextId = nextNoteIdOf(repoNotesAtReconnect, mock.repoFiles());
+  await clickIn(page, '#uploadBtn');
+  await sleep(360);
+  const pub0 = await page.evaluate(() => {
+    const m = document.getElementById('pubModal');
+    const card = document.querySelector('.pub-card').getBoundingClientRect();
+    return {
+      hidden: m.hidden,
+      open: m.classList.contains('open'),
+      role: m.getAttribute('role'),
+      ariaModal: m.getAttribute('aria-modal'),
+      overflow: document.body.style.overflow,
+      author: document.getElementById('pubAuthor').value,
+      date: document.getElementById('pubDate').value,
+      category: document.getElementById('pubCategory').value,
+      rating: document.getElementById('pubRating').value,
+      info: document.getElementById('pubInfo').textContent,
+      metaHidden: document.getElementById('pubMeta').hidden,
+      repHidden: document.getElementById('pubRepInfo').hidden,
+      submitText: document.getElementById('pubSubmit').textContent,
+      submitDisabled: document.getElementById('pubSubmit').disabled,
+      dupHidden: document.getElementById('pubDup').hidden,
+      activeId: document.activeElement && document.activeElement.id,
+      iw: window.innerWidth,
+      ih: window.innerHeight,
+      rect: { top: Math.round(card.top), left: Math.round(card.left), right: Math.round(card.right), bottom: Math.round(card.bottom) }
+    };
+  });
+  ok('⑬ 点「＋ 上传笔记」→ 弹窗打开、锁滚动、role=dialog + aria-modal',
+    pub0.hidden === false && pub0.open === true && pub0.overflow === 'hidden' && pub0.role === 'dialog' && pub0.ariaModal === 'true',
+    JSON.stringify({ h: pub0.hidden, o: pub0.open, ov: pub0.overflow, r: pub0.role, m: pub0.ariaModal }));
+  const today = (() => {
+    const d = new Date();
+    const p = v => String(v).length < 2 ? '0' + v : String(v);
+    return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate());
+  })();
+  ok('⑬ 默认值：作者=未知作者、日期=今天、评分空',
+    pub0.author === '未知作者' && pub0.date === today && pub0.rating === '', JSON.stringify({ a: pub0.author, d: pub0.date, r: pub0.rating }));
+  ok('⑬ 发布模式：元数据区可见、替换信息隐藏、「发布并提交」按钮可用',
+    pub0.metaHidden === false && pub0.repHidden === true && pub0.submitText === '发布并提交' && pub0.submitDisabled === false && pub0.dupHidden === true,
+    JSON.stringify({ m: pub0.metaHidden, r: pub0.repHidden, t: pub0.submitText, d: pub0.submitDisabled }));
+  ok('⑬ 信息行给出新 ID = ' + expectNextId + ' 与路径 notes/note' + expectNextId + '.html',
+    expectNextId === 78 && /新 ID\s*78/.test(pub0.info) && /notes\/note78\.html/.test(pub0.info), pub0.info);
+  ok('⑬ 打开时焦点落在书名输入框', pub0.activeId === 'pubTitle', pub0.activeId);
+
+  // 选文件：无 <title> 的 HTML → 回退 <h1>
+  const fileInput = await page.$('#pubFile');
+  await fileInput.uploadFile(F_H1ONLY);
+  await waitUntil(() => page.evaluate(() => document.getElementById('pubTitle').value.length > 0), 6000);
+  await sleep(120);
+  const h1Title = await page.evaluate(() => ({ title: document.getElementById('pubTitle').value, drop: document.getElementById('pubDropName').textContent }));
+  ok('⑬ 无 <title> 时回退第一个 <h1>（去标签 + 折叠空白）', h1Title.title === '只有大标题 的书', h1Title.title);
+  ok('⑬ 拖拽区显示已选文件名与大小', /book-h1\.html · \d+ KB/.test(h1Title.drop), h1Title.drop);
+
+  // 再选带 <title> 的 → 实体解码 + 空白折叠
+  await fileInput.uploadFile(F_BOOK78);
+  await waitUntil(() => page.evaluate(() => document.getElementById('pubTitle').value.indexOf('新书') === 0), 6000);
+  await sleep(120);
+  const tTitle = await page.evaluate(() => document.getElementById('pubTitle').value);
+  ok('⑬ 书名从 <title> 预填（&amp; 已解码、空白折叠、首尾 trim）', tTitle === '新书 & 测试 副标题', tTitle);
+
+  /* --- 校验：书名空 / 评分非法 / 扩展名非 html --- */
+  const commitsBefore0 = mock.state.commits.length;
+  await page.evaluate(() => { document.getElementById('pubTitle').value = ''; });
+  await page.click('#pubSubmit');
+  await sleep(260);
+  let vErr = await page.evaluate(() => ({ msg: document.getElementById('pubErr').textContent, hidden: document.getElementById('pubErr').hidden }));
+  ok('⑬ 校验：书名为空 → 弹窗内报错且不提交',
+    vErr.hidden === false && /书名不能为空/.test(vErr.msg) && mock.state.commits.length === commitsBefore0, vErr.msg);
+
+  await page.evaluate(() => { document.getElementById('pubTitle').value = '校验用书名'; document.getElementById('pubRating').value = 'abc'; });
+  await page.click('#pubSubmit');
+  await sleep(260);
+  vErr = await page.evaluate(() => ({ msg: document.getElementById('pubErr').textContent, hidden: document.getElementById('pubErr').hidden }));
+  ok('⑬ 校验：评分 "abc" → 报评分格式不对',
+    vErr.hidden === false && /评分格式不对/.test(vErr.msg) && mock.state.commits.length === commitsBefore0, vErr.msg);
+
+  await page.evaluate(() => { document.getElementById('pubRating').value = '11'; });
+  await page.click('#pubSubmit');
+  await sleep(260);
+  vErr = await page.evaluate(() => ({ msg: document.getElementById('pubErr').textContent, hidden: document.getElementById('pubErr').hidden }));
+  ok('⑬ 校验：评分 "11" → 报评分应在 0–10 之间',
+    vErr.hidden === false && /评分应在 0–10 之间/.test(vErr.msg) && mock.state.commits.length === commitsBefore0, vErr.msg);
+
+  await page.evaluate(() => { document.getElementById('pubRating').value = ''; });
+  await fileInput.uploadFile(F_NOTHTML);
+  await sleep(300);
+  vErr = await page.evaluate(() => ({
+    msg: document.getElementById('pubErr').textContent,
+    hidden: document.getElementById('pubErr').hidden,
+    drop: document.getElementById('pubDropName').textContent
+  }));
+  ok('⑬ 校验：非 .html 且无 HTML 标签的文件 → 报错且不接受',
+    vErr.hidden === false && /只接受 \.html \/ \.htm 文件/.test(vErr.msg) && /把 HTML 文件拖到这里/.test(vErr.drop),
+    JSON.stringify(vErr));
+
+  /* --- 发布成功（第 1 本，无评分） --- */
+  await fileInput.uploadFile(F_BOOK78);
+  await waitUntil(() => page.evaluate(() => document.getElementById('pubTitle').value === '新书 & 测试 副标题'), 6000);
+  await sleep(120);
+  await page.evaluate(() => {
+    document.getElementById('pubAuthor').value = '';            // 空作者 → 落库为「未知作者」
+    document.getElementById('pubCategory').value = '认知与心理';
+    document.getElementById('pubRating').value = '';
+  });
+  const commitsBefore1 = mock.state.commits.length;
+  const putsBefore1 = mock.state.puts.length;
+  await page.click('#pubSubmit');
+  const commit1 = await waitUntil(() => mock.state.commits.length > commitsBefore1, 10000);
+  await waitUntil(() => page.evaluate(() => document.getElementById('pubModal').hidden), 5000);
+  await sleep(200);
+  const toast1 = await toastOf(page);
+  ok('⑬ 发布成功：只发出 1 次 Git 提交、没有额外 PUT notes.json',
+    commit1 === true && mock.state.commits.length === commitsBefore1 + 1 && mock.state.puts.length === putsBefore1,
+    `commits=${mock.state.commits.length - commitsBefore1} puts=${mock.state.puts.length - putsBefore1}`);
+  const cmt1 = mock.state.commits[commitsBefore1];
+  ok('⑬ 提交信息 = 「admin: 发布《新书 & 测试 副标题》」', cmt1 && cmt1.message === 'admin: 发布《新书 & 测试 副标题》', cmt1 ? cmt1.message : 'none');
+  const paths1 = (cmt1 ? cmt1.entries : []).map(e => e.path).sort();
+  ok('⑬ 同一提交的 tree 恰好 = notes/note78.html + notes.json',
+    JSON.stringify(paths1) === JSON.stringify(['notes.json', 'notes/note78.html']), JSON.stringify(paths1));
+  const repoNotes1 = JSON.parse(mock.state.files.get('notes.json'));
+  ok('⑬ 仓库 notes.json 变成 77 条', repoNotes1.length === 77, String(repoNotes1.length));
+  const newEntry1 = repoNotes1.find(n => n.id === '78');
+  ok('⑬ 新条目字段顺序 = id,title,file,date,category,author（空评分不带 rating key）',
+    !!newEntry1 && JSON.stringify(Object.keys(newEntry1)) === JSON.stringify(['id', 'title', 'file', 'date', 'category', 'author']),
+    newEntry1 ? JSON.stringify(Object.keys(newEntry1)) : 'none');
+  ok('⑬ 新条目取值正确（id 字符串 / 空作者→未知作者 / 路径 / 分类 / 日期）',
+    !!newEntry1 && newEntry1.id === '78' && typeof newEntry1.id === 'string' && newEntry1.author === '未知作者'
+    && newEntry1.file === 'notes/note78.html' && newEntry1.category === '认知与心理' && newEntry1.date === today
+    && newEntry1.title === '新书 & 测试 副标题' && !('rating' in newEntry1),
+    JSON.stringify(newEntry1));
+  ok('⑬ notes.json 仍按 id 升序（末尾是 78）',
+    repoNotes1.every((n, i) => i === 0 || Number(repoNotes1[i - 1].id) < Number(n.id)) && String(repoNotes1[repoNotes1.length - 1].id) === '78',
+    repoNotes1.slice(-3).map(n => n.id).join(','));
+  ok('⑬ 虚拟仓库里真有 notes/note78.html 且内容 = 上传的正文',
+    mock.state.files.get('notes/note78.html') === readFileSync(F_BOOK78, 'utf8'));
+  const s1 = await snapshot(page);
+  ok('⑬ UI 刷新为 77 行、计数文案「共 77 本」',
+    s1.noteRows === 77 && s1.countInfo === '共 77 本', `${s1.noteRows} / ${s1.countInfo}`);
+  ok('⑬ 新书出现在对应分组（认知与心理 1 本）',
+    s1.groups.some(g => g.cat === '认知与心理' && g.noteRows === 1), s1.groups.map(g => g.cat + ':' + g.noteRows).join(','));
+  ok('⑬ 发布后 toast 带 commit sha 前 7 位',
+    /已发布《新书 & 测试 副标题》/.test(toast1) && toast1.includes(cmt1.sha.slice(0, 7)), toast1);
+  const expAudit1 = auditOf(repoNotes1, mock.repoFiles());
+  const as1 = await auditSnap(page);
+  ok('⑬ 发布后体检与仓库现状一致（新书不再报缺正文 / 无孤儿）',
+    expAudit1.buckets.file.length === 0 && expAudit1.buckets.orphan.length === 0
+    && as1.sum === expAudit1.sumText && as1.state === '发现 ' + expAudit1.total + ' 项待整理',
+    `${as1.sum} | ${expAudit1.sumText}`);
+  ok('⑬ 发布后编辑态 / 勾选态已清空（无编辑行、无批量栏）',
+    await page.evaluate(() => !document.getElementById('e-title') && !document.getElementById('bulkbar').classList.contains('show')));
+
+  /* --- 发布成功（第 2 本，带评分） --- */
+  await clickIn(page, '#uploadBtn');
+  await sleep(320);
+  const fileInput2 = await page.$('#pubFile');
+  await fileInput2.uploadFile(F_H1ONLY);
+  await waitUntil(() => page.evaluate(() => document.getElementById('pubTitle').value === '只有大标题 的书'), 6000);
+  await sleep(120);
+  const info2 = await page.evaluate(() => document.getElementById('pubInfo').textContent);
+  ok('⑬ 第 2 本的新 ID = 79（78 已被占用）', /新 ID\s*79/.test(info2) && /notes\/note79\.html/.test(info2), info2);
+  await page.evaluate(() => {
+    document.getElementById('pubAuthor').value = 'QA 机器人';
+    document.getElementById('pubCategory').value = '认知与心理';
+    document.getElementById('pubRating').value = '9.1';
+  });
+  const commitsBefore2 = mock.state.commits.length;
+  await page.click('#pubSubmit');
+  await waitUntil(() => mock.state.commits.length > commitsBefore2, 10000);
+  await waitUntil(() => page.evaluate(() => document.getElementById('pubModal').hidden), 5000);
+  await sleep(200);
+  const repoNotes2 = JSON.parse(mock.state.files.get('notes.json'));
+  const newEntry2 = repoNotes2.find(n => n.id === '79');
+  ok('⑬ 带评分发布：78 → 78 条，新条目字段顺序 rating 在最后', repoNotes2.length === 78, String(repoNotes2.length));
+  ok('⑬ 带评分发布：rating 写成字符串 "9.1"、作者保存为 QA 机器人',
+    !!newEntry2 && JSON.stringify(Object.keys(newEntry2)) === JSON.stringify(['id', 'title', 'file', 'date', 'category', 'author', 'rating'])
+    && newEntry2.rating === '9.1' && typeof newEntry2.rating === 'string' && newEntry2.author === 'QA 机器人',
+    newEntry2 ? JSON.stringify(newEntry2) : 'none');
+  const s2 = await snapshot(page);
+  ok('⑬ 第 2 本发布后 UI = 78 行、字段落盘路径 notes/note79.html',
+    s2.noteRows === 78 && newEntry2.file === 'notes/note79.html' && mock.state.files.has('notes/note79.html'),
+    `${s2.noteRows} / ${newEntry2 ? newEntry2.file : 'none'}`);
+
+  /* ---------- ⑭ 替换正文 ---------- */
+  // 行内编辑 → 「换正文」
+  const repId = '5';
+  const repNote = JSON.parse(mock.state.files.get('notes.json')).find(n => n.id === repId);
+  await page.evaluate((id) => document.querySelector(`#tbl tr.note-row[data-id="${id}"] button[data-act="edit"]`).click(), repId);
+  await sleep(160);
+  ok('⑭ 行内编辑新增「换正文」按钮', await page.evaluate((id) => !!document.querySelector(`#tbl button[data-act="replace"][data-id="${id}"]`), repId));
+  await page.click(`#tbl button[data-act="replace"][data-id="${repId}"]`);
+  await sleep(360);
+  const rep0 = await page.evaluate(() => {
+    const m = document.getElementById('pubModal');
+    const titleRect = document.getElementById('pubTitle').getBoundingClientRect();
+    return {
+      hidden: m.hidden,
+      open: m.classList.contains('open'),
+      metaHidden: document.getElementById('pubMeta').hidden,
+      repHidden: document.getElementById('pubRepInfo').hidden,
+      repInfo: document.getElementById('pubRepInfo').textContent,
+      infoHidden: document.getElementById('pubInfo').hidden,
+      submitText: document.getElementById('pubSubmit').textContent,
+      titleVisible: titleRect.width > 0 && titleRect.height > 0,
+      activeId: document.activeElement && document.activeElement.id,
+      overflow: document.body.style.overflow
+    };
+  });
+  ok('⑭ 点「换正文」→ 弹窗进入替换模式（元数据区隐藏、显示目标正文路径）',
+    rep0.hidden === false && rep0.open === true && rep0.metaHidden === true && rep0.repHidden === false
+    && rep0.infoHidden === true && rep0.submitText === '替换正文并提交'
+    && rep0.repInfo.includes('notes/note5.html') && rep0.repInfo.includes(qt(repNote.title)),
+    JSON.stringify(rep0));
+  ok('⑭ 替换模式：书名输入框不出现、锁页面滚动、焦点落在关闭按钮',
+    rep0.titleVisible === false && rep0.overflow === 'hidden' && rep0.activeId === 'pubClose',
+    JSON.stringify({ t: rep0.titleVisible, o: rep0.overflow, a: rep0.activeId }));
+
+  const fileInput3 = await page.$('#pubFile');
+  await fileInput3.uploadFile(F_NEWBODY);
+  await waitUntil(() => page.evaluate(() => document.getElementById('pubDropName').textContent.includes('newbody.html')), 6000);
+  await sleep(120);
+  const commitsBeforeRep = mock.state.commits.length;
+  const putsBeforeRep = mock.state.puts.length;
+  const notesJsonBeforeRep = mock.state.files.get('notes.json');
+  await page.click('#pubSubmit');
+  const repCommit = await waitUntil(() => mock.state.commits.length > commitsBeforeRep, 10000);
+  await waitUntil(() => page.evaluate(() => document.getElementById('pubModal').hidden), 5000);
+  await sleep(200);
+  const toastRep = await toastOf(page);
+  const cmtRep = mock.state.commits[commitsBeforeRep];
+  ok('⑭ 替换只产生 1 次提交，tree 只含原文路径（不含 notes.json）',
+    repCommit === true && mock.state.commits.length === commitsBeforeRep + 1
+    && JSON.stringify((cmtRep ? cmtRep.entries : []).map(e => e.path)) === JSON.stringify(['notes/note5.html'])
+    && mock.state.puts.length === putsBeforeRep,
+    JSON.stringify(cmtRep ? cmtRep.entries.map(e => e.path) : null));
+  ok('⑭ 提交信息 = 「admin: 替换《…》的正文」',
+    cmtRep && cmtRep.message === 'admin: 替换' + qt(repNote.title) + '的正文', cmtRep ? cmtRep.message : 'none');
+  ok('⑭ 虚拟仓库该正文内容已变成新文件内容',
+    mock.state.files.get('notes/note5.html') === readFileSync(F_NEWBODY, 'utf8'));
+  ok('⑭ notes.json 完全没变（替换不动书目信息）',
+    mock.state.files.get('notes.json') === notesJsonBeforeRep);
+  const s3 = await snapshot(page);
+  ok('⑭ 替换后 UI 仍 78 行、编辑态已收起',
+    s3.noteRows === 78 && await page.evaluate(() => !document.getElementById('e-title')), String(s3.noteRows));
+  ok('⑭ 替换后 toast 带 commit sha 前 7 位',
+    /已替换《.+》正文/.test(toastRep) && toastRep.includes(cmtRep.sha.slice(0, 7)), toastRep);
+
+  // 同名 → 点「改为替换它的正文」→ 走同一条替换路径成功
+  const dupNote = JSON.parse(mock.state.files.get('notes.json')).find(n => n.id === '1');
+  await clickIn(page, '#uploadBtn');
+  await sleep(340);
+  await page.evaluate((t) => {
+    const el = document.getElementById('pubTitle');
+    el.value = t;
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+  }, dupNote.title);
+  await sleep(180);
+  const dupUi = await page.evaluate(() => ({
+    hidden: document.getElementById('pubDup').hidden,
+    text: document.getElementById('pubDup').textContent,
+    hasBtn: !!document.getElementById('pubDupReplace'),
+    disabled: document.getElementById('pubSubmit').disabled
+  }));
+  ok('⑭ 书名与仓库同名 → 警示出现 + 发布按钮禁用',
+    dupUi.hidden === false && /仓库里已有同名笔记/.test(dupUi.text) && dupUi.hasBtn === true && dupUi.disabled === true,
+    JSON.stringify(dupUi));
+  await page.click('#pubDupReplace');
+  await sleep(300);
+  const repMode = await page.evaluate(() => ({
+    metaHidden: document.getElementById('pubMeta').hidden,
+    repHidden: document.getElementById('pubRepInfo').hidden,
+    repInfo: document.getElementById('pubRepInfo').textContent,
+    submitText: document.getElementById('pubSubmit').textContent,
+    dupHidden: document.getElementById('pubDup').hidden,
+    submitDisabled: document.getElementById('pubSubmit').disabled
+  }));
+  ok('⑭ 点「改为替换它的正文」→ 切替换模式并指向该条（按钮解除禁用）',
+    repMode.metaHidden === true && repMode.repHidden === false && repMode.repInfo.includes(dupNote.file)
+    && repMode.submitText === '替换正文并提交' && repMode.dupHidden === true && repMode.submitDisabled === false,
+    JSON.stringify(repMode));
+  const fileInput4 = await page.$('#pubFile');
+  await fileInput4.uploadFile(F_NEWBODY2);
+  await waitUntil(() => page.evaluate(() => document.getElementById('pubDropName').textContent.includes('newbody2.html')), 6000);
+  await sleep(120);
+  const commitsBeforeRep2 = mock.state.commits.length;
+  await page.click('#pubSubmit');
+  await waitUntil(() => mock.state.commits.length > commitsBeforeRep2, 10000);
+  await waitUntil(() => page.evaluate(() => document.getElementById('pubModal').hidden), 5000);
+  await sleep(200);
+  const cmtRep2 = mock.state.commits[commitsBeforeRep2];
+  ok('⑭ 同名改替换也能成功：1 次提交 / 只写原正文路径 / 内容已更新',
+    mock.state.commits.length === commitsBeforeRep2 + 1
+    && JSON.stringify(cmtRep2.entries.map(e => e.path)) === JSON.stringify([dupNote.file])
+    && mock.state.files.get(dupNote.file) === readFileSync(F_NEWBODY2, 'utf8')
+    && cmtRep2.message === 'admin: 替换《' + dupNote.title + '》的正文',
+    JSON.stringify({ p: cmtRep2.entries.map(e => e.path), m: cmtRep2.message }));
+  const repoNotesAfter = JSON.parse(mock.state.files.get('notes.json'));
+  ok('⑭ 两次替换后 notes.json 仍是 78 条（条目字段没被改）',
+    repoNotesAfter.length === 78 && repoNotesAfter.find(n => n.id === '1').title === '后台回归测试书名',
+    String(repoNotesAfter.length));
+
+  /* ---------- ⑮ 数据体检：构造数据集（8 类规则） ---------- */
+  const SMALL = [
+    { id: '1', title: 'Book One', file: 'notes/note1.html', date: '2026-01-01', category: '数学', author: '张三', rating: '8.6' },
+    { id: '2', title: 'Book Two', file: 'notes/note2.html', date: '2026-01-02', category: '数学', author: '李四' },
+    { id: '3', title: 'Book Three', file: 'notes/note3.html', date: '2026-01-03', category: '数学', author: '未知作者', rating: '7.5' },
+    { id: '4', title: 'Book Four', file: 'notes/note4.html', date: '2026-01-04', category: '数学', author: '王五', rating: 'abc' },
+    { id: '5', title: 'Book Five', file: 'notes/note5.html', date: '2026-01-05', category: '数学', author: '赵六', rating: '11' },
+    { id: '6', title: 'Book Six', file: 'notes/note6.html', date: '2026-01-06', category: '数学', author: '孙七', rating: '9.99' },
+    { id: '7', title: 'Book Seven', file: 'notes/note7.html', date: '', category: '数学', author: '周八', rating: '8.0' },
+    { id: '8', title: 'Book Eight', file: 'notes/note8.html', date: '2026-01-08', category: '', author: '吴九', rating: '8.1' },
+    { id: '9', title: 'Book Nine', file: '', date: '2026-01-09', category: '数学', author: '郑十', rating: '8.2' },
+    { id: '10', title: 'Book Ten', file: 'notes/note10.html', date: '2026-01-10', category: '数学', author: '钱十一', rating: '8.3' },
+    { id: '11', title: 'Book Eleven', file: 'notes/note11.html', date: '2026-01-11', category: '数学', author: '孙十二', rating: '8.4' },
+    { id: '12', title: ' book eleven ', file: 'notes/note12.html', date: '2026-01-12', category: '数学', author: '李十三', rating: '8.5' }
+  ];
+  /* 只给被引用的书目建正文：#10 的 note10.html 故意不建（模拟「清单里找不到」），
+     #9 的 file 为空所以也不建 note9.html；note99.html 是孤儿正文 */
+  const SMALL_FILES = ['notes/note1.html', 'notes/note2.html', 'notes/note3.html', 'notes/note4.html', 'notes/note5.html',
+    'notes/note6.html', 'notes/note7.html', 'notes/note8.html', 'notes/note11.html', 'notes/note12.html'];
+
+  const mock2 = makeMock({ notes: SMALL, createFiles: SMALL_FILES, extraFiles: ['note99.html'] });
+  const p2 = await openPage(browser, mock2);
+  const page2 = p2.page;
+  await page2.goto(BASE, { waitUntil: 'domcontentloaded' });
+  await sleep(200);
+  await connect(page2);
+
+  const exp2 = auditOf(SMALL, mock2.repoFiles());
+  ok('⑮ 构造数据独立重算：1/1/2/1/1/3/2/1（合计 12）',
+    exp2.buckets.rating.length === 1 && exp2.buckets.author.length === 1 && exp2.buckets.file.length === 2
+    && exp2.buckets.date.length === 1 && exp2.buckets.category.length === 1 && exp2.buckets.badrating.length === 3
+    && exp2.buckets.dup.length === 2 && exp2.buckets.orphan.length === 1 && exp2.total === 12,
+    `${exp2.buckets.rating.length}/${exp2.buckets.author.length}/${exp2.buckets.file.length}/${exp2.buckets.date.length}/${exp2.buckets.category.length}/${exp2.buckets.badrating.length}/${exp2.buckets.dup.length}/${exp2.buckets.orphan.length} total=${exp2.total}`);
+  let as2 = await auditSnap(page2);
+  ok('⑮ 体检条文案 = 独立重算结果',
+    as2.state === '发现 ' + exp2.total + ' 项待整理' && as2.sum === exp2.sumText && as2.noteHidden === true,
+    `${as2.state} | ${as2.sum}`);
+  await clickIn(page2, '#auditStrip');
+  await sleep(360);
+  as2 = await auditSnap(page2);
+  const gotGroups = as2.groups.map(g => g.name + ':' + g.pill).join(',');
+  const expGroups = exp2.groups.map(g => g.name + ':' + g.items.length).join(',');
+  ok('⑮ 抽屉 8 类分组齐全、顺序与计数正确',
+    as2.groups.length === 8 && gotGroups === expGroups, `got=${gotGroups}`);
+  const numSort = arr => arr.map(x => String(x)).sort((a, b) => Number(a) - Number(b)).join(',');
+  const gR = as2.groups.find(g => g.name === '缺评分');
+  const gA = as2.groups.find(g => g.name === '未知作者');
+  const gF = as2.groups.find(g => g.name === '缺正文');
+  const gD = as2.groups.find(g => g.name === '缺日期');
+  const gC = as2.groups.find(g => g.name === '未分类');
+  const gB = as2.groups.find(g => g.name === '评分格式异常');
+  const gT = as2.groups.find(g => g.name === '标题重复');
+  const gO = as2.groups.find(g => g.name === '孤儿正文');
+  ok('⑮ 缺评分只命中 #2（干净的 #1 不误报）', gR && numSort(gR.items.map(i => i.id)) === '2', gR ? numSort(gR.items.map(i => i.id)) : 'none');
+  ok('⑮ 未知作者只命中 #3', gA && numSort(gA.items.map(i => i.id)) === '3', gA ? numSort(gA.items.map(i => i.id)) : 'none');
+  ok('⑮ 缺正文命中 #9（file 空）+ #10（目录清单里没有）', gF && numSort(gF.items.map(i => i.id)) === '9,10', gF ? numSort(gF.items.map(i => i.id)) : 'none');
+  ok('⑮ 缺日期只命中 #7', gD && numSort(gD.items.map(i => i.id)) === '7', gD ? numSort(gD.items.map(i => i.id)) : 'none');
+  ok('⑮ 未分类只命中 #8', gC && numSort(gC.items.map(i => i.id)) === '8', gC ? numSort(gC.items.map(i => i.id)) : 'none');
+  ok('⑮ 评分格式异常命中 abc / 11 / 9.99 三条（#4 #5 #6）', gB && numSort(gB.items.map(i => i.id)) === '4,5,6', gB ? numSort(gB.items.map(i => i.id)) : 'none');
+  ok('⑮ 标题重复按 trim + ASCII 忽略大小写命中 #11 / #12', gT && numSort(gT.items.map(i => i.id)) === '11,12', gT ? numSort(gT.items.map(i => i.id)) : 'none');
+  ok('⑮ 孤儿正文条目是 div（不是 button）且指向 notes/note99.html',
+    gO && gO.items[0].tag === 'div' && /notes\/note99\.html/.test(gO.items[0].text) && gO.items.every(i => i.id === null),
+    gO ? JSON.stringify(gO.items.map(i => ({ tag: i.tag, id: i.id }))) : 'none');
+  ok('⑮ 孤儿正文外链 = GitHub blob 页，带 target=_blank + rel=noopener',
+    as2.links.length === 1 && as2.links[0].href === GH_BLOB_BASE + 'note99.html'
+    && as2.links[0].target === '_blank' && as2.links[0].rel === 'noopener',
+    JSON.stringify(as2.links));
+  ok('⑮ 抽屉条目总数 = 12 项', as2.itemTotal === 12, String(as2.itemTotal));
+
+  // 「缺正文」条目 → 能进入行内编辑
+  await page2.click('#auditBody button.audit-item[data-kind="file"][data-id="10"]');
+  await sleep(440);
+  const jumpFile = await page2.evaluate(() => ({
+    drawerHidden: document.getElementById('auditDrawer').hidden,
+    overflow: document.body.style.overflow,
+    hasEditor: !!document.querySelector('#tbl tr.editor'),
+    eTitle: (document.getElementById('e-title') || {}).value,
+    activeId: document.activeElement && document.activeElement.id
+  }));
+  ok('⑮ 点「缺正文」条目 → 关抽屉、进入该行行内编辑（聚焦书名）',
+    jumpFile.drawerHidden === true && jumpFile.overflow === '' && jumpFile.hasEditor === true
+    && jumpFile.eTitle === 'Book Ten' && jumpFile.activeId === 'e-title',
+    JSON.stringify(jumpFile));
+
+  // 没有合法 notes/ 正文的条目 → 「换正文」只 toast，不打开弹窗
+  await page2.evaluate(() => document.querySelector('#tbl tr.note-row[data-id="9"] button[data-act="edit"]').click());
+  await sleep(180);
+  await page2.click('#tbl button[data-act="replace"][data-id="9"]');
+  await sleep(300);
+  const noFile = await page2.evaluate(() => ({
+    modalHidden: document.getElementById('pubModal').hidden,
+    toast: document.getElementById('toast').textContent,
+    overflow: document.body.style.overflow
+  }));
+  ok('⑮ 无合法正文文件 → 「换正文」只提示、不打开弹窗',
+    noFile.modalHidden === true && /没有正文文件，无法替换/.test(noFile.toast) && noFile.overflow === '',
+    JSON.stringify(noFile));
+  ok('⑮ 构造数据页：无 JS 报错 / 无 api 失败 / 无 404',
+    p2.errs.console.length === 0 && p2.errs.pageerr.length === 0 && p2.errs.failed.length === 0 && p2.errs.expected404 === 0,
+    JSON.stringify(p2.errs));
+  await page2.close();
+
+  /* ---------- ⑯ 文件清单 404 降级（filesKnown=false） ---------- */
+  const mock2b = makeMock({ notes: SMALL, createFiles: SMALL_FILES, extraFiles: ['note99.html'], notesDirStatus: 404 });
+  const p2b = await openPage(browser, mock2b);
+  const page2b = p2b.page;
+  await page2b.goto(BASE, { waitUntil: 'domcontentloaded' });
+  await sleep(200);
+  const ok2b = await connect(page2b);
+  const exp2b = auditOf(SMALL, null);
+  let as2b = await auditSnap(page2b);
+  ok('⑯ 文件清单 404 → 仍能连接并渲染（降级不崩）', ok2b === true, 'connected=' + ok2b);
+  ok('⑯ 体检条显示降级提示（文件清单未读取）',
+    as2b.noteHidden === false && /文件清单未读取/.test(as2b.noteText), as2b.noteText);
+  ok('⑯ 降级后跳过「缺正文（清单类）」与「孤儿正文」，其余规则照报（合计 10 项）',
+    exp2b.total === 10 && exp2b.buckets.file.length === 1 && exp2b.buckets.orphan.length === 0
+    && as2b.state === '发现 ' + exp2b.total + ' 项待整理' && as2b.sum === exp2b.sumText,
+    `${as2b.state} | ${as2b.sum} | ${exp2b.sumText}`);
+  ok('⑯ 降级后 file 为空的 #9 仍然报缺正文',
+    exp2b.buckets.file.length === 1 && String(exp2b.buckets.file[0].id) === '9', JSON.stringify(exp2b.buckets.file.map(n => n.id)));
+  await clickIn(page2b, '#auditStrip');
+  await sleep(360);
+  as2b = await auditSnap(page2b);
+  ok('⑯ 降级抽屉：没有「孤儿正文」分组，#10 也不再报缺正文',
+    !as2b.groups.some(g => g.name === '孤儿正文')
+    && numSort((as2b.groups.find(g => g.name === '缺正文') || { items: [] }).items.map(i => i.id)) === '9'
+    && as2b.groups.length === 7,
+    as2b.groups.map(g => g.name + ':' + g.pill).join(','));
+  ok('⑯ 降级抽屉副标题标注「文件清单未读取」', /文件清单未读取/.test(as2b.drawerSub), as2b.drawerSub);
+  await page2b.keyboard.press('Escape');
+  await sleep(360);
+  const rest2b = await page2b.evaluate(() => ({
+    rows: document.querySelectorAll('#tbl tr.note-row').length,
+    stats: document.querySelectorAll('#stats .stat').length,
+    overflow: document.body.style.overflow
+  }));
+  ok('⑯ 降级时页面其余功能正常（12 行 / 4 张统计卡 / 滚动已解锁）',
+    rest2b.rows === 12 && rest2b.stats === 4 && rest2b.overflow === '', JSON.stringify(rest2b));
+  await clickIn(page2b, '#uploadBtn');
+  await sleep(340);
+  const pubInfo2b = await page2b.evaluate(() => document.getElementById('pubInfo').textContent);
+  ok('⑯ 降级时上传弹窗仍可用，信息行标注「按 notes.json 推算」',
+    /新 ID/.test(pubInfo2b) && /按 notes\.json 推算/.test(pubInfo2b), pubInfo2b);
+  await page2b.keyboard.press('Escape');
+  await sleep(320);
+  ok('⑯ 注入的 404 正好 1 次，且无其它 console error / pageerror',
+    p2b.errs.expected404 === 1 && p2b.errs.console.length === 0 && p2b.errs.pageerr.length === 0 && p2b.errs.failed.length === 0,
+    JSON.stringify(p2b.errs));
+  await page2b.close();
+
+  /* ---------- ⑰ 新 ID 避撞（孤儿 notes/note78.html） ---------- */
+  const mock3 = makeMock({ notes: NOTES, extraFiles: ['note78.html'] });
+  const p3 = await openPage(browser, mock3);
+  const page3 = p3.page;
+  await page3.goto(BASE, { waitUntil: 'domcontentloaded' });
+  await sleep(200);
+  await connect(page3);
+  const exp3 = auditOf(NOTES, mock3.repoFiles());
+  const as3 = await auditSnap(page3);
+  ok('⑰ 未被引用的 notes/note78.html 被体检报为孤儿正文',
+    exp3.buckets.orphan.length === 1 && /孤儿正文 1/.test(as3.sum) && nextNoteIdOf(NOTES, mock3.repoFiles()) === 79,
+    `${as3.sum} | next=${nextNoteIdOf(NOTES, mock3.repoFiles())}`);
+  await clickIn(page3, '#uploadBtn');
+  await sleep(360);
+  const info3 = await page3.evaluate(() => ({
+    info: document.getElementById('pubInfo').textContent,
+    metaHidden: document.getElementById('pubMeta').hidden
+  }));
+  ok('⑰ 预置孤儿 note78.html → 新 ID 避撞为 79（notes/note79.html）',
+    /新 ID\s*79/.test(info3.info) && /notes\/note79\.html/.test(info3.info) && !/note78/.test(info3.info),
+    info3.info);
+  await page3.keyboard.press('Escape');
+  await sleep(320);
+  ok('⑰ 避撞页：无 JS 报错 / 无 api 失败', p3.errs.console.length === 0 && p3.errs.pageerr.length === 0 && p3.errs.failed.length === 0, JSON.stringify(p3.errs));
+  await page3.close();
+
+  /* ---------- ⑱ 移动 390：体检条 / 抽屉 / 上传弹窗 ---------- */
+  await page.setViewport({ width: 390, height: 844, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
+  await sleep(300);
+  const m1 = await page.evaluate(() => {
+    const strip = document.getElementById('auditStrip').getBoundingClientRect();
+    return {
+      sw: document.documentElement.scrollWidth,
+      iw: window.innerWidth,
+      stripLeft: Math.round(strip.left),
+      stripRight: Math.round(strip.right),
+      stripH: Math.round(strip.height)
+    };
+  });
+  ok('⑱ 移动 390：数据体检条在屏内、页面无横向溢出',
+    m1.sw <= m1.iw && m1.stripLeft >= 0 && m1.stripRight <= m1.iw, JSON.stringify(m1));
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await sleep(120);
+  await page.screenshot({ path: path.join(SHOTS, 'admin-v13-audit-strip.png') });
+
+  await clickIn(page, '#auditStrip');
+  await sleep(380);
+  const m2 = await page.evaluate(() => {
+    const p = document.querySelector('#auditDrawer .audit-panel').getBoundingClientRect();
+    const body = document.getElementById('auditBody');
+    return {
+      panelW: Math.round(p.width),
+      panelRight: Math.round(p.right),
+      iw: window.innerWidth,
+      sw: document.documentElement.scrollWidth,
+      bodySw: body.scrollWidth,
+      bodyCw: body.clientWidth
+    };
+  });
+  ok('⑱ 移动 390：体检抽屉全屏、无横向溢出',
+    m2.panelW === m2.iw && m2.panelRight === m2.iw && m2.sw <= m2.iw && m2.bodySw <= m2.bodyCw + 1, JSON.stringify(m2));
+  await page.screenshot({ path: path.join(SHOTS, 'admin-v13-audit-drawer.png') });
+  await page.keyboard.press('Escape');
+  await sleep(360);
+
+  await clickIn(page, '#uploadBtn');
+  await sleep(380);
+  const m3 = await page.evaluate(() => {
+    const card = document.querySelector('.pub-card').getBoundingClientRect();
+    const modal = document.getElementById('pubModal');
+    const info = document.getElementById('pubInfo').getBoundingClientRect();
+    return {
+      top: Math.round(card.top), left: Math.round(card.left), right: Math.round(card.right), bottom: Math.round(card.bottom),
+      iw: window.innerWidth, ih: window.innerHeight,
+      sw: document.documentElement.scrollWidth,
+      modalSw: modal.scrollWidth,
+      modalCw: modal.clientWidth,
+      infoRight: Math.round(info.right)
+    };
+  });
+  ok('⑱ 移动 390：上传弹窗不超出视口、无横向溢出',
+    m3.left >= 0 && m3.top >= 0 && m3.right <= m3.iw && m3.bottom <= m3.ih
+    && m3.sw <= m3.iw && m3.modalSw <= m3.modalCw + 1 && m3.infoRight <= m3.iw,
+    JSON.stringify(m3));
+  await page.screenshot({ path: path.join(SHOTS, 'admin-v13-pub-modal.png') });
+  await page.keyboard.press('Escape');
+  await sleep(320);
+
+  /* ---------- ⑲ 安全：断开 / 无 token 重载都不泄露、不发 api ---------- */
+  await page.setViewport({ width: 1440, height: 900, deviceScaleFactor: 1 });
+  await sleep(200);
+  await clickIn(page, '#logoutBtn');
+  await sleep(300);
+  const afterLogout = await page.evaluate(() => ({
+    text: document.body.innerText,
+    listHidden: document.getElementById('listPanel').hidden,
+    stripHidden: document.getElementById('auditStrip').hidden,
+    stats: document.getElementById('stats').children.length,
+    tbl: document.getElementById('tbl').children.length,
+    modalHidden: document.getElementById('pubModal').hidden,
+    drawerHidden: document.getElementById('auditDrawer').hidden,
+    sync: document.getElementById('syncText').textContent
+  }));
+  ok('⑲ 点「断开」后：面板隐藏、体检条隐藏、列表清空、弹窗/抽屉收起',
+    afterLogout.listHidden === true && afterLogout.stripHidden === true && afterLogout.tbl === 0
+    && afterLogout.modalHidden === true && afterLogout.drawerHidden === true && afterLogout.sync === '未连接',
+    JSON.stringify({ l: afterLogout.listHidden, s: afterLogout.stripHidden, t: afterLogout.tbl, m: afterLogout.modalHidden, d: afterLogout.drawerHidden, sync: afterLogout.sync }));
+  ok('⑲ 断开后 body 文本不含任何分类/书名/新字段残留',
+    !/AI与科技|通识与科普|认知与心理|数学|新书 & 测试 副标题|后台回归测试书名|note78\.html|只有大标题/.test(afterLogout.text),
+    'len=' + afterLogout.text.length);
+
+  const apiBefore = mock.state.apiCalls;
+  await page.evaluate(() => { localStorage.removeItem('shuge-admin-token'); });
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  await sleep(500);
+  const afterReload = await page.evaluate(() => ({
+    text: document.body.innerText,
+    authVisible: !document.getElementById('authPanel').hidden,
+    listHidden: document.getElementById('listPanel').hidden,
+    token: document.getElementById('tokenInput').value,
+    sync: document.getElementById('syncText').textContent
+  }));
+  ok('⑲ 无 token 重载：只显示授权页、token 输入框为空',
+    afterReload.authVisible === true && afterReload.listHidden === true && afterReload.token === '' && afterReload.sync === '未连接',
+    JSON.stringify({ a: afterReload.authVisible, l: afterReload.listHidden, t: afterReload.token, s: afterReload.sync }));
+  ok('⑲ 无 token 重载：body 文本不含任何书目数据',
+    !/AI与科技|通识与科普|认知与心理|新书 & 测试 副标题|后台回归测试书名|note78\.html/.test(afterReload.text),
+    'len=' + afterReload.text.length);
+  ok('⑲ 无 token 重载：没有发出任何 api.github.com 请求',
+    mock.state.apiCalls === apiBefore, `calls=${mock.state.apiCalls - apiBefore}`);
+
+  /* ---------- ㉑ BUG-1：关闭动画（240ms）窗口内重开抽屉 / 弹窗 ---------- */
+  {
+    const mockB1 = makeMock();
+    const pB1 = await openPage(browser, mockB1);
+    const pb1 = pB1.page;
+    await pb1.goto(BASE, { waitUntil: 'domcontentloaded' });
+    await sleep(200);
+    await connect(pb1);
+    const drawerState = () => pb1.evaluate(() => {
+      const box = document.getElementById('auditDrawer');
+      const panel = box.querySelector('.audit-panel').getBoundingClientRect();
+      return {
+        hidden: box.hidden, open: box.classList.contains('open'),
+        overflow: document.body.style.overflow, w: Math.round(panel.width),
+        active: document.activeElement && document.activeElement.id
+      };
+    });
+    const pubState = () => pb1.evaluate(() => {
+      const box = document.getElementById('pubModal');
+      const card = box.querySelector('.pub-card').getBoundingClientRect();
+      return {
+        hidden: box.hidden, open: box.classList.contains('open'),
+        overflow: document.body.style.overflow, w: Math.round(card.width)
+      };
+    });
+
+    // (1) 正常关闭：hidden + 解锁 + 焦点归还
+    await pb1.evaluate(() => document.getElementById('auditStrip').focus());
+    await pb1.evaluate(() => document.getElementById('auditStrip').click());
+    await sleep(360);
+    await pb1.keyboard.press('Escape');
+    await sleep(420);
+    const closed1 = await drawerState();
+    ok('㉑ 体检抽屉正常关闭：420ms 后 hidden + 滚动解锁 + 焦点回体检条',
+      closed1.hidden === true && closed1.open === false && closed1.overflow === '' && closed1.active === 'auditStrip',
+      JSON.stringify(closed1));
+
+    // (2) 竞态：Esc 后 90ms 重开 → 旧定时器不能把新打开吃掉
+    await pb1.evaluate(() => document.getElementById('auditStrip').click());
+    await sleep(360);
+    await pb1.keyboard.press('Escape');
+    await sleep(90);
+    await pb1.evaluate(() => document.getElementById('auditStrip').click());
+    await sleep(520);
+    const reopen = await drawerState();
+    ok('㉑ Esc 后 90ms 重开抽屉：520ms 后仍打开 + 滚动仍锁 + 面板有宽度',
+      reopen.hidden === false && reopen.open === true && reopen.overflow === 'hidden' && reopen.w > 300,
+      JSON.stringify(reopen));
+
+    // (3) 快速连点：定时器不叠、不误关
+    await pb1.evaluate(() => { const b = document.getElementById('auditStrip'); b.click(); setTimeout(() => b.click(), 40); });
+    await sleep(640);
+    const dbl = await drawerState();
+    ok('㉑ 快速连点两次体检条：仍打开且滚动仍锁',
+      dbl.hidden === false && dbl.open === true && dbl.overflow === 'hidden', JSON.stringify(dbl));
+
+    // (4) 上传弹窗同样：Esc 后 90ms 重开
+    await pb1.keyboard.press('Escape');
+    await sleep(420);
+    await pb1.evaluate(() => document.getElementById('uploadBtn').click());
+    await sleep(360);
+    await pb1.keyboard.press('Escape');
+    await sleep(90);
+    await pb1.evaluate(() => document.getElementById('uploadBtn').click());
+    await sleep(520);
+    const pubRe = await pubState();
+    ok('㉑ 上传弹窗 Esc 后 90ms 重开：520ms 后仍打开 + 滚动仍锁 + 卡片有宽度',
+      pubRe.hidden === false && pubRe.open === true && pubRe.overflow === 'hidden' && pubRe.w > 300,
+      JSON.stringify(pubRe));
+
+    // (5) 弹窗正常关闭：hidden + 解锁
+    await pb1.keyboard.press('Escape');
+    await sleep(420);
+    const pubClosed = await pubState();
+    ok('㉑ 上传弹窗正常关闭：hidden + 滚动解锁',
+      pubClosed.hidden === true && pubClosed.open === false && pubClosed.overflow === '',
+      JSON.stringify(pubClosed));
+    await pb1.close();
+  }
+
+  /* ---------- ㉒ BUG-2：清单读不到时不撞孤儿正文（新 ID 不覆盖已有文件） ---------- */
+  {
+    const NEWTITLE = '回归·避撞新书';
+    const F78 = tmpFile('b78.html', '<!doctype html><html><head><meta charset="utf-8"><title>' + NEWTITLE + '</title></head><body>new</body></html>');
+
+    // (a) 弹窗打开时清单 404 → 打开后目录恢复可读 → 提交必须落到 note79
+    const mockB2a = makeMock({ notes: NOTES, extraFiles: ['note78.html'], notesDirStatus: 404 });
+    const pB2a = await openPage(browser, mockB2a);
+    const pageB2a = pB2a.page;
+    await pageB2a.goto(BASE, { waitUntil: 'domcontentloaded' });
+    await sleep(200);
+    await connect(pageB2a);
+    await pageB2a.evaluate(() => document.getElementById('uploadBtn').click());
+    await sleep(360);
+    const infoB2a = await pageB2a.evaluate(() => document.getElementById('pubInfo').textContent);
+    mockB2a.state.notesDirStatus = 200;               // 弹窗打开后目录恢复
+    await (await pageB2a.$('#pubFile')).uploadFile(F78);
+    await waitUntil(() => pageB2a.evaluate(() => document.getElementById('pubTitle').value.length > 0), 6000);
+    const c0a = mockB2a.state.commits.length;
+    await pageB2a.evaluate(() => document.getElementById('pubSubmit').click());
+    const doneA = await waitUntil(() => mockB2a.state.commits.length > c0a, 10000);
+    await sleep(420);
+    const cmtA = mockB2a.state.commits[c0a];
+    ok('㉒ 清单恢复后提交：写入 notes/note79.html（避撞孤儿 note78）',
+      doneA && !!cmtA && cmtA.entries.some(e => e.path === 'notes/note79.html')
+      && !cmtA.entries.some(e => e.path === 'notes/note78.html'),
+      cmtA ? cmtA.entries.map(e => e.path).join(',') : 'no commit');
+    const notesAfterA = JSON.parse(mockB2a.state.files.get('notes.json'));
+    ok('㉒ 孤儿 note78.html 未被覆盖 + notes.json 新条目 id=79 / file=notes/note79.html',
+      /mock orphan note78\.html/.test(mockB2a.state.files.get('notes/note78.html') || '')
+      && notesAfterA.some(n => String(n.id) === '79' && n.file === 'notes/note79.html'),
+      'info=' + infoB2a.slice(0, 40) + ' | notes=' + notesAfterA.length);
+    await pageB2a.close();
+
+    // (b) 两次都 404：不提交、内联错误 + toast、弹窗仍开、按钮可用、滚动仍锁；恢复后重试成功
+    const mockB2b = makeMock({ notes: NOTES, extraFiles: ['note78.html'], notesDirStatus: 404 });
+    const pB2b = await openPage(browser, mockB2b);
+    const pageB2b = pB2b.page;
+    await pageB2b.goto(BASE, { waitUntil: 'domcontentloaded' });
+    await sleep(200);
+    await connect(pageB2b);
+    await pageB2b.evaluate(() => document.getElementById('uploadBtn').click());
+    await sleep(360);
+    await (await pageB2b.$('#pubFile')).uploadFile(F78);
+    await waitUntil(() => pageB2b.evaluate(() => document.getElementById('pubTitle').value.length > 0), 6000);
+    await pageB2b.evaluate(() => { document.getElementById('pubTitle').value = '回归·清单始终读不到'; });
+    await pageB2b.evaluate(() => document.getElementById('pubSubmit').click());
+    await sleep(1000);
+    const stB2b = await pageB2b.evaluate(() => ({
+      err: document.getElementById('pubErr').textContent,
+      errHidden: document.getElementById('pubErr').hidden,
+      toast: document.getElementById('toast').textContent,
+      modalHidden: document.getElementById('pubModal').hidden,
+      submitDisabled: document.getElementById('pubSubmit').disabled,
+      overflow: document.body.style.overflow,
+      info: document.getElementById('pubInfo').textContent
+    }));
+    ok('㉒ 两次都读不到清单：0 提交 + 内联错误 + toast + 弹窗仍开 + 按钮可用 + 仍锁滚动',
+      mockB2b.state.commits.length === 0 && stB2b.errHidden === false && /notes\/ 文件清单/.test(stB2b.err)
+      && /暂不提交/.test(stB2b.toast) && stB2b.modalHidden === false && stB2b.submitDisabled === false
+      && stB2b.overflow === 'hidden',
+      JSON.stringify(stB2b) + ' commits=' + mockB2b.state.commits.length);
+    ok('㉒ 降级时就地警示「提交前会再确认目录」', /提交前会再确认目录/.test(stB2b.info), stB2b.info);
+    mockB2b.state.notesDirStatus = 200;
+    const c0b = mockB2b.state.commits.length;
+    await pageB2b.evaluate(() => document.getElementById('pubSubmit').click());
+    const retryB2 = await waitUntil(() => mockB2b.state.commits.length > c0b, 10000);
+    await sleep(340);
+    ok('㉒ 清单恢复后同一弹窗重试即成功（note79）',
+      retryB2 && !!mockB2b.state.commits[c0b]
+      && mockB2b.state.commits[c0b].entries.some(e => e.path === 'notes/note79.html'),
+      mockB2b.state.commits[c0b] ? mockB2b.state.commits[c0b].entries.map(e => e.path).join(',') : 'no commit');
+    await pageB2b.close();
+  }
+
+  /* ---------- ㉓ BUG-3：rating="0" 口径一致（总览算缺评分 → 体检不能「全部通过」） ---------- */
+  {
+    const ZERO = [
+      { id: '1', title: 'Zero Rating', file: 'notes/note1.html', date: '2026-01-01', category: '数学', author: '张三', rating: '0' },
+      { id: '2', title: 'Normal', file: 'notes/note2.html', date: '2026-01-02', category: '数学', author: '李四', rating: '8.6' }
+    ];
+    const pZ = await openPage(browser, makeMock({ notes: ZERO }));
+    const pageZ = pZ.page;
+    await pageZ.goto(BASE, { waitUntil: 'domcontentloaded' });
+    await sleep(200);
+    await connect(pageZ);
+    const stZ = await pageZ.evaluate(() => ({
+      state: document.getElementById('auditState').textContent,
+      sum: document.getElementById('auditSum').textContent,
+      missing: document.querySelectorAll('#stats .stat')[3].querySelector('.s-val').textContent.replace(/\s+/g, '')
+    }));
+    ok('㉓ rating="0"：总览记 1 本缺评分，体检报「评分格式异常 1」而非「全部通过」',
+      stZ.missing === '1本' && stZ.sum === '评分格式异常 1' && !/全部通过/.test(stZ.state) && /发现 1 项/.test(stZ.state),
+      JSON.stringify(stZ));
+    await pageZ.evaluate(() => document.getElementById('auditStrip').click());
+    await sleep(360);
+    await clickIn(pageZ, '#auditBody button.audit-item[data-kind="badrating"][data-id="1"]');
+    await sleep(440);
+    const jumpZ = await pageZ.evaluate(() => ({
+      active: document.activeElement && document.activeElement.id,
+      rating: (document.getElementById('e-rating') || {}).value,
+      drawerHidden: document.getElementById('auditDrawer').hidden
+    }));
+    ok('㉓ 点「评分格式异常」条目：关抽屉 + 跳行内编辑 + 聚焦 #e-rating（带出原值 "0"）',
+      jumpZ.active === 'e-rating' && jumpZ.rating === '0' && jumpZ.drawerHidden === true, JSON.stringify(jumpZ));
+    await pageZ.close();
+  }
+
+  /* ---------- ㉔ BUG-4：书名号只包一层（不出现《《》） ---------- */
+  {
+    const QTITLE = '《回归·书名号》';
+    const FQ = tmpFile('q4.html', '<!doctype html><html><head><meta charset="utf-8"><title>' + QTITLE + '</title></head><body>v4</body></html>');
+    const mockB4 = makeMock();
+    const pB4 = await openPage(browser, mockB4);
+    const pageB4 = pB4.page;
+    await pageB4.goto(BASE, { waitUntil: 'domcontentloaded' });
+    await sleep(200);
+    await connect(pageB4);
+
+    // (a) 发布：书名自带《》
+    await pageB4.evaluate(() => document.getElementById('uploadBtn').click());
+    await sleep(360);
+    await (await pageB4.$('#pubFile')).uploadFile(FQ);
+    await waitUntil(() => pageB4.evaluate(() => document.getElementById('pubTitle').value.length > 0), 6000);
+    const c0q = mockB4.state.commits.length;
+    await pageB4.evaluate(() => document.getElementById('pubSubmit').click());
+    await waitUntil(() => mockB4.state.commits.length > c0q, 10000);
+    await sleep(320);
+    const cmtQ1 = mockB4.state.commits[c0q];
+    const toastQ1 = await toastOf(pageB4);
+    ok('㉔ 发布《》书名：commit message 与 toast 均只一层书名号',
+      !!cmtQ1 && cmtQ1.message === 'admin: 发布' + QTITLE && toastQ1.includes('已发布' + QTITLE) && !/《《/.test(toastQ1),
+      (cmtQ1 && cmtQ1.message) + ' | ' + toastQ1);
+
+    // (b) 替换：挑一条自带《》的书目
+    const repNote = JSON.parse(mockB4.state.files.get('notes.json'))
+      .find(n => /^《.*》$/.test(String(n.title || '').trim()) && /^notes\//.test(String(n.file || '')));
+    await pageB4.evaluate((id) => {
+      const b = document.querySelector('#tbl tr.note-row[data-id="' + id + '"] button[data-act="edit"]');
+      if (b) b.click();
+    }, repNote.id);
+    await sleep(240);
+    await pageB4.evaluate((id) => {
+      const b = document.querySelector('#tbl button[data-act="replace"][data-id="' + id + '"]');
+      if (b) b.click();
+    }, repNote.id);
+    await sleep(400);
+    const repInfo = await pageB4.evaluate(() => document.getElementById('pubRepInfo').textContent);
+    await (await pageB4.$('#pubFile')).uploadFile(FQ);
+    await waitUntil(() => pageB4.evaluate(() => document.getElementById('pubDropName').textContent.includes('q4.html')), 6000);
+    const c1q = mockB4.state.commits.length;
+    await pageB4.evaluate(() => document.getElementById('pubSubmit').click());
+    await waitUntil(() => mockB4.state.commits.length > c1q, 10000);
+    await sleep(320);
+    const cmtQ2 = mockB4.state.commits[c1q];
+    const toastQ2 = await toastOf(pageB4);
+    ok('㉔ 替换《》书目：信息行 / commit / toast 均无《《',
+      repInfo.includes('（' + repNote.title + '）') && !!cmtQ2
+      && cmtQ2.message === 'admin: 替换' + repNote.title + '的正文'
+      && !/《《/.test(repInfo) && !/《《/.test(toastQ2),
+      JSON.stringify({ info: repInfo.slice(0, 60), m: cmtQ2 && cmtQ2.message, t: toastQ2 }));
+
+    // (c) 不带《》的书名仍包一层；整页可见文本无《《
+    await pageB4.evaluate(() => document.getElementById('uploadBtn').click());
+    await sleep(360);
+    const FQ2 = tmpFile('q5.html', '<!doctype html><html><head><meta charset="utf-8"><title>无书名号的书</title></head><body>v5</body></html>');
+    await (await pageB4.$('#pubFile')).uploadFile(FQ2);
+    await waitUntil(() => pageB4.evaluate(() => document.getElementById('pubTitle').value === '无书名号的书'), 6000);
+    const c2q = mockB4.state.commits.length;
+    await pageB4.evaluate(() => document.getElementById('pubSubmit').click());
+    await waitUntil(() => mockB4.state.commits.length > c2q, 10000);
+    await sleep(320);
+    const cmtQ3 = mockB4.state.commits[c2q];
+    const bodyText4 = await pageB4.evaluate(() => document.body.innerText);
+    ok('㉔ 不带《》的书名仍包一层（published《无书名号的书》）+ 页面可见文本无《《',
+      !!cmtQ3 && cmtQ3.message === 'admin: 发布《无书名号的书》' && !/《《/.test(bodyText4),
+      (cmtQ3 && cmtQ3.message));
+    await pageB4.close();
+  }
+
+  /* ---------- ㉕ BUG-5：断开后 DOM 清理干净（可见文本无残留） ---------- */
+  {
+    const mockB5 = makeMock();
+    const pB5 = await openPage(browser, mockB5);
+    const pageB5 = pB5.page;
+    await pageB5.goto(BASE, { waitUntil: 'domcontentloaded' });
+    await sleep(200);
+    await connect(pageB5);
+    await pageB5.evaluate(() => document.querySelector('#tbl tr.note-row[data-id="1"] button.t').click());
+    await waitUntil(() => pageB5.evaluate(() => document.getElementById('viewer').classList.contains('open') && document.getElementById('viewerLoading').hidden), 8000);
+    await pageB5.evaluate(() => document.getElementById('viewerClose').click());
+    await sleep(360);
+    await pageB5.evaluate(() => document.getElementById('logoutBtn').click());
+    await sleep(340);
+    const stB5 = await pageB5.evaluate(() => ({
+      stats: document.getElementById('stats').children.length,
+      catGrid: document.getElementById('catGrid').children.length,
+      tbl: document.getElementById('tbl').children.length,
+      countInfo: document.getElementById('countInfo').textContent,
+      viewerTitle: document.getElementById('viewerTitle').textContent,
+      viewerMeta: document.getElementById('viewerMeta').innerHTML,
+      pubCatList: document.getElementById('pubCatList').innerHTML,
+      bodyText: document.body.innerText
+    }));
+    ok('㉕ 断开后 stats / catGrid / tbl 子元素归零、viewer 区与下拉资料清空',
+      stB5.stats === 0 && stB5.catGrid === 0 && stB5.tbl === 0 && stB5.viewerTitle === ''
+      && stB5.viewerMeta === '' && stB5.pubCatList === '' && stB5.countInfo === '',
+      JSON.stringify({ s: stB5.stats, c: stB5.catGrid, t: stB5.tbl, vt: stB5.viewerTitle, vm: stB5.viewerMeta.length }));
+    ok('㉕ 断开后可见文本搜不到分类名 / 书名 / notes/noteN.html',
+      !/AI与科技|通识与科普|认知与心理|AI agent 发展阶段介绍|notes\/note\d+\.html/.test(stB5.bodyText),
+      'textLen=' + stB5.bodyText.length);
+
+    // 抽屉关闭动画窗口内再断开：定时器不能回写打开
+    await pageB5.type('#tokenInput', 'github_pat_mock_token_for_test');
+    await pageB5.evaluate(() => document.getElementById('connectBtn').click());
+    await waitUntil(() => pageB5.evaluate(() => !document.getElementById('listPanel').hidden && document.querySelectorAll('#tbl tbody.group').length > 0), 10000);
+    await pageB5.evaluate(() => document.getElementById('auditStrip').click());
+    await sleep(340);
+    await pageB5.keyboard.press('Escape');
+    await sleep(60);
+    await pageB5.evaluate(() => document.getElementById('logoutBtn').click());
+    await sleep(640);
+    const stB5b = await pageB5.evaluate(() => ({
+      drawerHidden: document.getElementById('auditDrawer').hidden,
+      drawerOpen: document.getElementById('auditDrawer').classList.contains('open'),
+      overflow: document.body.style.overflow,
+      stats: document.getElementById('stats').children.length,
+      listHidden: document.getElementById('listPanel').hidden,
+      authVisible: !document.getElementById('authPanel').hidden
+    }));
+    ok('㉕ 抽屉关闭动画窗口内断开：抽屉不回写打开、滚动已解锁、面板干净',
+      stB5b.drawerHidden === true && stB5b.drawerOpen === false && stB5b.overflow === ''
+      && stB5b.stats === 0 && stB5b.listHidden === true && stB5b.authVisible === true,
+      JSON.stringify(stB5b));
+    await pageB5.close();
+  }
+
+  /* ---------- ㉖ BUG-6：带 token 冷启动失败不死胡同（可重新连接） ---------- */
+  {
+    const mockB6 = makeMock();
+    mockB6.state.notesStatus = 500;
+    const pB6 = await openPage(browser, mockB6, null, { token: 'github_pat_mock_token_for_test' });
+    const pageB6 = pB6.page;
+    await pageB6.goto(BASE, { waitUntil: 'domcontentloaded' });
+    const failedB6 = await waitUntil(() => pageB6.evaluate(() => document.getElementById('syncText').textContent === '连接失败'), 8000);
+    await sleep(260);
+    const stB6 = await pageB6.evaluate(() => ({
+      authVisible: !document.getElementById('authPanel').hidden,
+      listHidden: document.getElementById('listPanel').hidden,
+      sync: document.getElementById('syncText').textContent,
+      connectW: document.getElementById('connectBtn').getBoundingClientRect().width
+    }));
+    ok('㉖ 带 token 冷启动遇 500：授权面板可见（不死胡同）、列表隐藏、连接按钮可用',
+      failedB6 === true && stB6.authVisible === true && stB6.listHidden === true
+      && stB6.sync === '连接失败' && stB6.connectW > 0, JSON.stringify(stB6));
+    mockB6.state.notesStatus = 200;
+    await pageB6.evaluate(() => document.getElementById('connectBtn').click());
+    const okB6 = await waitUntil(() => pageB6.evaluate(() => !document.getElementById('listPanel').hidden && document.querySelectorAll('#tbl tbody.group').length > 0), 10000);
+    ok('㉖ 500 恢复后点「连接」即可连上（列表渲染完成）', okB6 === true);
+    await pageB6.close();
+  }
+
+  /* ---------- ㉗ BUG-7：提交中禁止断开（busy 保护，不丢数据） ---------- */
+  {
+    const mockB7 = makeMock();
+    const pB7 = await openPage(browser, mockB7);
+    const pageB7 = pB7.page;
+    await pageB7.goto(BASE, { waitUntil: 'domcontentloaded' });
+    await sleep(200);
+    await connect(pageB7);
+    mockB7.state.delayMs = 800;                        // 写请求延迟 800ms
+    await pageB7.evaluate(() => document.querySelector('#tbl tr.note-row[data-id="1"] button[data-act="edit"]').click());
+    await sleep(240);
+    await pageB7.evaluate(() => { document.getElementById('e-title').value = '回归·提交中不许断开'; });
+    const puts0 = mockB7.state.puts.length;
+    await pageB7.evaluate(() => document.querySelector('button[data-act="save"]').click());
+    await sleep(140);
+    await pageB7.evaluate(() => document.getElementById('logoutBtn').click());
+    await sleep(220);
+    const midB7 = await pageB7.evaluate(() => ({
+      toast: document.getElementById('toast').textContent,
+      listHidden: document.getElementById('listPanel').hidden,
+      rows: document.querySelectorAll('#tbl tr.note-row').length
+    }));
+    ok('㉗ 提交中点「断开」：toast「正在提交，请稍候」、列表未被清空（仍 ' + exp.total + ' 行）',
+      /正在提交，请稍候/.test(midB7.toast) && midB7.listHidden === false && midB7.rows === exp.total,
+      JSON.stringify(midB7));
+    await waitUntil(() => mockB7.state.puts.length > puts0, 8000);
+    await sleep(560);
+    const afterB7 = await pageB7.evaluate(() => ({
+      listHidden: document.getElementById('listPanel').hidden,
+      authVisible: !document.getElementById('authPanel').hidden,
+      edited: (document.querySelector('#tbl tr.note-row[data-id="1"] td.title .t') || {}).textContent
+    }));
+    const repoNote1 = JSON.parse(mockB7.state.files.get('notes.json')).find(n => String(n.id) === '1');
+    ok('㉗ 延迟写完成后：数据正确落库、页面仍处于已连接态',
+      afterB7.listHidden === false && afterB7.authVisible === false
+      && afterB7.edited === '回归·提交中不许断开' && repoNote1.title === '回归·提交中不许断开',
+      JSON.stringify(afterB7) + ' repo=' + repoNote1.title);
+    mockB7.state.delayMs = 0;
+    await pageB7.close();
+  }
+
+  /* ---------- ⑳ 收尾：全程控制台干净 ---------- */
+  ok('⑳ 全程无未预期 console error / pageerror / api 请求失败',
+    errors.console.length === 0 && errors.pageerr.length === 0 && errors.failed.length === 0, JSON.stringify(errors));
+  ok('⑳ 新增用例没有引入额外的 404（仍只有故障注入那 1 次）',
+    errors.expected404 === errs404Base && errors.expected404 === 1, '404=' + errors.expected404);
 
   await browser.close();
+  try { rmSync(TMP, { recursive: true, force: true }); } catch (_) { }
   const pass = results.filter(Boolean).length;
   console.log(`\n===== ${pass}/${results.length} 通过 =====`);
   if (pass !== results.length) process.exitCode = 1;
 }
 
-main().catch(e => { console.error(e); process.exit(1); });
+main().catch(e => {
+  console.error(e);
+  try { rmSync(TMP, { recursive: true, force: true }); } catch (_) { }
+  process.exit(1);
+});
