@@ -11,6 +11,8 @@
 /* ===================================================================
    书阁后台 v1.4（界面重做 + 分类汇总 + 正文预览 + 数据体检
                 + 上传发布流水线 + 分类管理 + 自动提取回顾观点 + 提交 loading）
+   v1.5：读书笔记列表改为「书架」——按分类分层上架，每本书一条竖排彩色书脊
+   （颜色 = 分类配色，书名竖排，底部评分，悬停抽出并露出编辑/删除）。
    ------------------------------------------------------------------
    视觉语言与 APP 一致：暖纸底 #FFFBF5 / 朱砂主色 #C97064 / 宋体标题。
    分类配色直接复用 APP 书卡封面色（CAT_COLORS），两端一眼同族。
@@ -303,29 +305,48 @@ button.cat-card[aria-pressed="true"]:hover { background: #FFFCF7; border-color: 
 .bulkbar select { padding: 4px 8px; font-size: 12.5px; border-radius: 8px; }
 .bulkbar .grow { flex: 1; }
 
-/* ---- 表格（按分类分 tbody） ---- */
-.tablewrap { overflow-x: auto; -webkit-overflow-scrolling: touch; }
-table { width: 100%; border-collapse: collapse; font-size: 13.5px; min-width: 640px; }
-thead th {
-  text-align: left; font-weight: 500; color: var(--ink3); font-size: 11.5px; letter-spacing: .4px;
-  padding: 9px 12px; border-bottom: 1px solid var(--line); white-space: nowrap;
-  background: #FDFBF6;
+/* ---- 书架视图（v1.5：书目不再是表格行，改成按分类上架的竖排书脊） ----
+   DOM 仍沿用 #tbl / tbody.group / tr.note-row / td.title 等钩子（事件委托、
+   行内编辑、测试都认它们），只是视觉上整棵 table 被拉平成 flex 书架：
+   thead 隐藏 → tbody.group 是「一层书架」→ tr.note-row 是「一本书脊」
+   → tr.shelf-plank 是「搁板」→ tr.editor 是搁板下方摊开的编辑台。 */
+.pickall {
+  display: inline-flex; align-items: center; gap: 5px; white-space: nowrap;
+  font-size: 12px; color: var(--ink2); cursor: pointer; user-select: none;
+  background: #fff; border: 1px solid var(--line); border-radius: 999px;
+  padding: 3px 10px 3px 7px; transition: border-color .16s ease, background .16s ease;
 }
-th.c-chk, td.chk { width: 36px; padding-left: 16px; padding-right: 0; }
-th.c-id, td.num { width: 42px; color: var(--ink3); font-variant-numeric: tabular-nums; font-size: 12.5px; }
-th.c-author { width: 118px; }
-th.c-date { width: 100px; }
-th.c-rt { width: 82px; }
-th.c-ops { width: 124px; }
+.pickall:hover { border-color: #E6C9BF; background: #FFFDFA; }
+.pickall input[type="checkbox"] { margin: 0; width: 14px; height: 14px; }
+.pickall[hidden] { display: none; }
 
-/* 分类组头 */
-tr.group-row td { padding: 0; border-bottom: 1px solid var(--line); background: #FCF9F3; }
+.tablewrap { overflow: visible; }
+#tbl { display: block; width: 100%; min-width: 0; font-size: 13.5px; }
+#tbl thead { display: none; }   /* 列头不再需要：全选在工具栏，编辑/删除在各书脊上 */
+
+/* 一层书架 */
+tbody.group {
+  display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px 10px;
+  width: 100%; box-sizing: border-box; padding: 4px 16px 0; margin-bottom: 18px;
+  position: relative;
+}
+tbody.group > .group-row { order: 0; display: block; width: 100%; }
+tbody.group > .group-row > td { display: block; width: 100%; padding: 0; border: 0; background: transparent; }
+tbody.group > tr.note-row { order: 10; }
+tbody.group > tr.shelf-plank { order: 50; }
+tbody.group > tr.editor { order: 60; }
+/* 空态（没有 tbody.group）也按块排 */
+#tbl > tbody:not(.group) { display: block; }
+#tbl > tbody:not(.group) > tr { display: block; }
+#tbl > tbody:not(.group) > tr > td { display: block; padding: 0; border: 0; }
+
+/* 分类组头：搁板上方的小标签 */
 button.group-head {
   width: 100%; display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
-  padding: 9px 16px 9px 14px; text-align: left; font: inherit; color: var(--ink);
-  background: transparent; border: 0; border-radius: 0;
+  padding: 10px 8px 8px 6px; text-align: left; font: inherit; color: var(--ink);
+  background: transparent; border: 0; border-radius: 10px;
 }
-button.group-head:hover:not(:disabled) { background: #F9F3E9; border-color: transparent; }
+button.group-head:hover:not(:disabled) { background: rgba(201,112,100,.06); border-color: transparent; }
 .chev { width: 12px; height: 12px; color: var(--ink3); transition: transform .18s ease; flex-shrink: 0; }
 tr.group-row.collapsed .chev { transform: rotate(-90deg); }
 .cat-dot { width: 9px; height: 9px; border-radius: 50%; flex-shrink: 0; }
@@ -338,33 +359,128 @@ tr.group-row.collapsed .chev { transform: rotate(-90deg); }
 .g-meta.warn { color: var(--warn); background: var(--warn-soft); border-radius: 999px; padding: 0 7px; }
 .g-spacer { flex: 1; }
 .g-hint { font-size: 11.5px; color: var(--ink3); flex-shrink: 0; }
-tr.group-row.collapsed td { border-bottom-color: var(--line); }
 
-/* 数据行 */
-tr.note-row > td {
-  padding: 9px 12px; border-bottom: 1px solid #F5F0E7; vertical-align: middle; transition: background .12s ease;
+/* 木质搁板 */
+tr.shelf-plank {
+  display: block; width: 100%; height: 13px; margin-top: -12px; border-radius: 5px;
+  background: linear-gradient(180deg, #EFDCC3 0%, #E4CCA9 36%, #D4B58A 56%, #BE9B6C 100%);
+  box-shadow: 0 8px 14px -9px rgba(90,62,34,.6), inset 0 1px 0 rgba(255,255,255,.6), inset 0 -2px 0 rgba(120,86,48,.28);
 }
-tr.note-row:hover > td { background: #FDFAF5; }
-td.author { color: var(--ink2); font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 130px; }
-td.date-cell { color: var(--ink2); font-size: 12.5px; font-variant-numeric: tabular-nums; white-space: nowrap; }
-td.title { max-width: 340px; }
-td.title .t { font-weight: 550; display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink); }
-td.title .f { font-size: 11.5px; color: var(--ink3); font-family: ui-monospace, Menlo, monospace; display: block; margin-top: 1px; }
-.pill { display: inline-block; font-size: 11.5px; padding: 1px 8px; border-radius: 999px; background: #F3EEE3; color: var(--ink2); white-space: nowrap; font-variant-numeric: tabular-nums; }
-.pill.rate { background: #FBF1DC; color: var(--gold); font-weight: 600; }
-.pill.norate { background: #F4F3F0; color: var(--ink3); }
-td.ops { text-align: right; white-space: nowrap; padding-right: 14px; }
-td.ops button { margin-left: 2px; }
+tr.shelf-plank > td { display: none; }
 
-/* ---- 行内编辑 ---- */
-tr.editor > td { background: #FFFCF5; padding: 0; border-bottom: 1px solid var(--line); }
-.editor-box { padding: 15px 18px 15px 16px; border-left: 3px solid var(--accent); background: #FFFCF5; }
+/* 书脊 */
+tr.note-row {
+  --bc: #8C8C94; --bw: 58px; --bh: 172px;
+  position: relative; display: flex; flex-direction: column; align-items: center;
+  width: var(--bw); height: var(--bh); flex: 0 0 auto;
+  border-radius: 3px 6px 6px 3px;
+  background:
+    linear-gradient(90deg, rgba(0,0,0,.26) 0, rgba(0,0,0,.04) 9%, rgba(255,255,255,.15) 30%, rgba(255,255,255,.04) 58%, rgba(0,0,0,.10) 88%, rgba(0,0,0,.28) 100%),
+    linear-gradient(180deg, rgba(255,255,255,.24) 0 2px, transparent 2px calc(100% - 2px), rgba(0,0,0,.22) calc(100% - 2px)),
+    var(--bc);
+  box-shadow: inset 0 0 0 1px rgba(255,255,255,.12), 2px 5px 10px -5px rgba(26,26,46,.45);
+  transition: transform .18s ease, box-shadow .18s ease;
+  cursor: default;
+}
+tr.note-row::before {   /* 书脊两端的压纹 */
+  content: ''; position: absolute; left: 4px; right: 4px; top: 25px; bottom: 25px;
+  border-top: 1px solid rgba(255,255,255,.22); border-bottom: 1px solid rgba(255,255,255,.22);
+  border-radius: 2px; pointer-events: none;
+}
+tr.note-row > td { display: block; padding: 0; border: 0; background: transparent; }
+
+tr.note-row td.chk { position: absolute; top: 6px; left: 6px; z-index: 4; width: auto; }
+tr.note-row td.chk input.rowcheck {
+  display: block; width: 13px; height: 13px; margin: 0; padding: 0; cursor: pointer;
+  accent-color: #FFFDF8; opacity: .8; filter: drop-shadow(0 1px 1px rgba(0,0,0,.35));
+}
+tr.note-row td.chk input.rowcheck:checked { opacity: 1; }
+tr.note-row td.num {
+  position: absolute; top: 7px; right: 6px; z-index: 2; width: auto;
+  font-size: 9.5px; line-height: 1; color: rgba(255,255,255,.62);
+  font-variant-numeric: tabular-nums; pointer-events: none;
+}
+tr.note-row td.title {
+  flex: 1; min-height: 0; width: 100%; display: flex; align-items: center; justify-content: center;
+  padding: 24px 4px 26px; overflow: hidden; z-index: 1;
+}
+tr.note-row td.title button.t {
+  writing-mode: vertical-rl; text-orientation: mixed;
+  display: block; width: auto; max-width: 100%; max-height: 100%;
+  padding: 0 7px; margin: 0;
+  background: transparent; border: 0; border-radius: 0;
+  font-family: var(--serif); font-size: 13px; font-weight: 650; line-height: 1.2; letter-spacing: .6px;
+  color: #FFFCF5; text-align: start; text-shadow: 0 1px 2px rgba(0,0,0,.28);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer;
+}
+tr.note-row td.title button.t:hover:not(:disabled) {
+  background: transparent; border-color: transparent; color: #fff;
+  text-decoration: underline; text-underline-offset: 2px; text-decoration-thickness: 1px;
+}
+tr.note-row td.title .f { display: none; }
+tr.note-row td.author, tr.note-row td.date-cell { display: none; }
+
+tr.note-row td.rt {
+  position: absolute; left: 0; right: 0; bottom: 6px; z-index: 2;
+  display: flex; justify-content: center; pointer-events: none;
+}
+tr.note-row td.rt .pill {
+  display: inline-block; font-size: 10px; line-height: 1.4; padding: 1px 5px; border-radius: 999px;
+  background: rgba(255,255,255,.2); color: #FFF8EA; font-weight: 600;
+  white-space: nowrap; font-variant-numeric: tabular-nums; text-shadow: 0 1px 1px rgba(0,0,0,.22);
+}
+tr.note-row td.rt .pill.norate { background: rgba(255,255,255,.12); color: rgba(255,255,255,.62); font-weight: 500; }
+
+/* 书脊底部悬停操作条（平时透明但可命中；悬停/聚焦即显形） */
+tr.note-row td.ops {
+  position: absolute; left: 0; right: 0; bottom: 5px; z-index: 5;
+  display: flex; justify-content: center; gap: 2px; padding: 0 2px;
+  text-align: center; white-space: nowrap;
+  opacity: 0; transition: opacity .15s ease; pointer-events: auto;
+}
+tr.note-row td.ops button {
+  margin: 0; padding: 2px 3px; font-size: 9.5px; line-height: 1.25; border-radius: 5px;
+  background: rgba(255,253,248,.96); border: 1px solid rgba(26,26,46,.12); color: #33333F;
+  box-shadow: 0 2px 5px -2px rgba(0,0,0,.35);
+}
+tr.note-row td.ops button:hover:not(:disabled) { background: #fff; border-color: #DCCFBC; }
+tr.note-row td.ops button.del { color: var(--danger); }
+tr.note-row:hover, tr.note-row:focus-within {
+  transform: translateY(-8px); z-index: 8;
+  box-shadow: inset 0 0 0 1px rgba(255,255,255,.16), 4px 12px 18px -8px rgba(26,26,46,.5);
+}
+tr.note-row:hover td.ops, tr.note-row:focus-within td.ops { opacity: 1; }
+
+/* 已勾选：书被抽出半截 + 朱砂书签 */
+tr.note-row.picked {
+  transform: translateY(-9px); z-index: 6;
+  box-shadow: 0 0 0 2px #FFFBF5, 0 0 0 4px var(--accent), 4px 12px 16px -8px rgba(26,26,46,.45);
+}
+tr.note-row.picked::after {
+  content: ''; position: absolute; top: -1px; right: 7px; width: 8px; height: 16px;
+  background: #D9695C; clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 76%, 0 100%);
+  filter: drop-shadow(0 1px 1px rgba(0,0,0,.25));
+}
+
+/* ---- 行内编辑：搁板下方摊开的编辑台 ---- */
+tr.editor { display: block; width: 100%; margin-top: 6px; }
+tr.editor > td { display: block; padding: 0; border: 0; background: transparent; }
+.editor-box {
+  padding: 15px 18px 15px 16px; border: 1px solid var(--line2); border-left: 3px solid var(--accent);
+  border-radius: 12px; background: #FFFCF5; box-shadow: var(--shadow-sm);
+}
 .editor-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px 14px; margin-bottom: 13px; }
 .field { display: flex; flex-direction: column; gap: 4px; }
 .field label { font-size: 11.5px; color: var(--ink3); letter-spacing: .3px; }
 .field input, .field select { width: 100%; background: #fff; }
 .editor-actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .editor-actions .note { font-size: 12px; color: var(--ink3); }
+
+/* 触屏没有 hover：操作条常显，评分挪到操作条上方 */
+@media (hover: none) {
+  tr.note-row td.ops { opacity: 1; }
+  tr.note-row td.rt { bottom: 26px; }
+}
 
 /* ---- 空态 / 加载 ---- */
 .empty { text-align: center; color: var(--ink3); padding: 46px 20px; font-size: 13px; }
@@ -387,17 +503,6 @@ footer.ft { text-align: center; color: var(--ink3); font-size: 12px; margin-top:
 #toast.err { background: #7A241E; }
 
 /* ---- 正文预览抽屉 ---- */
-td.title button.t {
-  display: block; width: 100%; max-width: 100%; text-align: left;
-  background: transparent; border: 0; border-radius: 4px; padding: 0;
-  font: inherit; font-weight: 550; color: var(--ink);
-  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer;
-}
-td.title button.t:hover:not(:disabled) {
-  background: transparent; border-color: transparent; color: var(--accent-deep);
-  text-decoration: underline; text-underline-offset: 3px; text-decoration-thickness: 1px;
-}
-
 #viewer { position: fixed; inset: 0; z-index: 60; display: flex; justify-content: flex-end; }
 #viewer[hidden] { display: none; }
 .viewer-backdrop {
@@ -655,16 +760,15 @@ button.audit-item:hover:not(:disabled) { border-color: #E6C9BF; background: #FFF
   .cat-grid { grid-template-columns: repeat(auto-fill, minmax(152px, 1fr)); gap: 10px; }
   .cc-count { font-size: 21px; }
   .searchbox { max-width: none; }
-  th.c-author, td.author, th.c-date, td.date-cell { display: none; }
-  table { min-width: 0; }
-  thead th, tr.note-row > td { padding-left: 8px; padding-right: 8px; }
-  td.title { max-width: none; }
-  td.title button.t, td.title .f { max-width: 122px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  th.c-chk, td.chk { padding-left: 12px; padding-right: 2px; width: 30px; }
-  th.c-id, td.num { width: 24px; padding-left: 2px; padding-right: 2px; }
-  th.c-rt, td.rt { width: 56px; padding-left: 4px; padding-right: 4px; }
-  th.c-ops, td.ops { width: 80px; padding-left: 0; padding-right: 8px; }
-  td.ops button { padding: 4px 5px; margin-left: 0; font-size: 12px; }
+  /* 书架移动端：书脊缩窄，四指并排也放得下，不出现横向滚动 */
+  tbody.group { padding: 4px 10px 0; gap: 10px 8px; }
+  tr.note-row { width: 48px; height: 142px; }
+  tr.note-row td.title { padding: 22px 2px 32px; }
+  tr.note-row td.title button.t { padding: 0 5px; font-size: 12px; letter-spacing: .4px; }
+  tr.note-row td.ops { bottom: 4px; gap: 1px; padding: 0 1px; }
+  tr.note-row td.ops button { padding: 1px 2px; font-size: 9px; }
+  tr.note-row td.rt { bottom: 27px; }   /* 高于常显的操作条（触屏 hover:none 时操作条不会隐藏） */
+  tr.note-row td.rt .pill { font-size: 9px; padding: 1px 4px; }
   .editor-grid { grid-template-columns: 1fr 1fr; }
   .viewer-panel { width: 100vw; box-shadow: none; }
   .viewer-head { padding: 12px 14px 11px; gap: 8px; }
@@ -759,7 +863,7 @@ button.audit-item:hover:not(:disabled) { border-color: #E6C9BF; background: #FFF
 
     <div class="sec-head" style="margin-bottom:10px">
       <h2>读书笔记</h2>
-      <span class="tip">按分类分组 · 点书名看笔记正文 · 点分组标题收起 / 展开</span>
+      <span class="tip">按分类上架 · 点书脊看笔记正文 · 悬停书脊可编辑 / 删除 · 点分组标题收起 / 展开</span>
     </div>
     <div class="list-card card">
       <div class="toolbar">
@@ -768,6 +872,7 @@ button.audit-item:hover:not(:disabled) { border-color: #E6C9BF; background: #FFF
           <input type="search" id="q" placeholder="搜书名 / 作者 / 分类 / ID" aria-label="搜索书目">
         </div>
         <span id="countInfo" class="count-pill"></span>
+        <label class="pickall" id="pickAllWrap" hidden><input type="checkbox" id="pickAll" aria-label="全选当前列表"><span>全选</span></label>
         <button class="sm ghost" id="clearFilters" hidden>清除筛选</button>
         <span class="grow"></span>
         <button class="sm" id="toggleAllBtn" hidden>全部收起</button>
@@ -1447,6 +1552,7 @@ button.audit-item:hover:not(:disabled) { border-color: #E6C9BF; background: #FFF
     $('clearFilters').hidden = !(activeCat || onlyMissing || q);
 
     const groups = buildGroups(rows);
+    $('pickAllWrap').hidden = groups.length === 0;
     let body = '';
     if (!groups.length) {
       body = '<tbody><tr><td colspan="7"><div class="empty">'
@@ -1474,6 +1580,7 @@ button.audit-item:hover:not(:disabled) { border-color: #E6C9BF; background: #FFF
             body += noteRow(n);
             if (editingId === n.id) body += editorRow(n);
           }
+          body += '<tr class="shelf-plank" aria-hidden="true"><td colspan="7"></td></tr>';
         }
         body += '</tbody>';
       }
@@ -1571,12 +1678,21 @@ button.audit-item:hover:not(:disabled) { border-color: #E6C9BF; background: #FFF
   }
 
   function noteRow(n) {
-    const checked = selected.has(n.id) ? ' checked' : '';
+    const picked = selected.has(n.id);
+    const checked = picked ? ' checked' : '';
     const r = ratingOf(n);
+    const cat = n.category || '未分类';
+    const color = catColor(cat);
+    /* 书脊宽高按 id 稳定错落一点，一排书才像真的书，不是整齐的色块 */
+    const idNum = parseInt(String(n.id).replace(/\D/g, ''), 10);
+    const seed = isFinite(idNum) && idNum > 0 ? idNum : String(n.title || n.id).length * 7 + 3;
+    const bw = 58 + (seed * 7) % 12;      // 58–69px
+    const bh = 154 + (seed * 13) % 42;    // 154–195px
+    const tip = (n.title || '') + ' · ' + cat + (n.author ? ' · ' + n.author : '') + (n.date ? ' · ' + n.date : '') + (r != null ? ' · ★' + r.toFixed(1) : '');
     const rate = r != null
       ? '<span class="pill rate">★ ' + r.toFixed(1) + '</span>'
       : '<span class="pill norate">—</span>';
-    return '<tr class="note-row" data-id="' + esc(n.id) + '">'
+    return '<tr class="note-row' + (picked ? ' picked' : '') + '" data-id="' + esc(n.id) + '" data-cat="' + esc(cat) + '" style="--bc:' + color + ';--bw:' + bw + 'px;--bh:' + bh + 'px" title="' + esc(tip) + '">'
       + '<td class="chk"><input type="checkbox" class="rowcheck" data-id="' + esc(n.id) + '"' + checked + ' aria-label="选择 ' + esc(n.title) + '"></td>'
       + '<td class="num">' + esc(n.id) + '</td>'
       + '<td class="title"><button type="button" class="t" data-act="view" data-id="' + esc(n.id) + '" title="查看笔记正文：' + esc(n.title) + '">' + esc(n.title) + '</button><span class="f">' + esc(n.file || '（无正文）') + '</span></td>'
@@ -1626,6 +1742,11 @@ button.audit-item:hover:not(:disabled) { border-color: #E6C9BF; background: #FFF
     const rows = filtered();
     all.checked = rows.length > 0 && rows.every(n => selected.has(n.id));
     all.indeterminate = !all.checked && rows.some(n => selected.has(n.id));
+    const pa = $('pickAll');
+    if (pa) {
+      pa.checked = all.checked;
+      pa.indeterminate = all.indeterminate;
+    }
   }
 
   /* ---------------- 操作 ---------------- */
@@ -2622,6 +2743,9 @@ button.audit-item:hover:not(:disabled) { border-color: #E6C9BF; background: #FFF
     $('tokenInput').value = '';
     /* 隐藏面板里的渲染结果也一并清掉，别让书目数据留在 DOM 里 */
     $('tbl').innerHTML = '';
+    $('pickAllWrap').hidden = true;
+    $('pickAll').checked = false;
+    $('pickAll').indeterminate = false;
     $('stats').innerHTML = '';
     $('catGrid').innerHTML = '';
     $('countInfo').textContent = '';
@@ -2668,6 +2792,13 @@ button.audit-item:hover:not(:disabled) { border-color: #E6C9BF; background: #FFF
   }));
 
   $('q').addEventListener('input', render);
+  // 工具栏「全选」（书脊视图里列头 #checkAll 不显示，全选入口放这里，两者状态同步）
+  $('pickAll').addEventListener('change', function () {
+    const rows = filtered();
+    if (this.checked) rows.forEach(n => selected.add(n.id));
+    else rows.forEach(n => selected.delete(n.id));
+    render();
+  });
   $('clearFilters').addEventListener('click', function () {
     $('q').value = '';
     activeCat = '';
@@ -2922,6 +3053,9 @@ button.audit-item:hover:not(:disabled) { border-color: #E6C9BF; background: #FFF
     if (!cb) return;
     const id = cb.getAttribute('data-id');
     if (cb.checked) selected.add(id); else selected.delete(id);
+    // 书脊即时响应勾选：抽出 + 书签，不用整页重绘
+    const row = cb.closest('tr.note-row');
+    if (row) row.classList.toggle('picked', cb.checked);
     updateBulkBar();
   });
 

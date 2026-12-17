@@ -32,6 +32,8 @@
  *   ㉗ BUG-7 回归：提交中点「断开」被拦下（busy 保护），数据不丢
  *   ㉘ 分类管理：改名 / 合并 / 校验 / 取消 / Esc / 断开清理
  *   ㉙ 上传自动提取回顾观点 + loading 状态 + 手写观点保护 + 首次创建 highlights.json
+ *   ㉚ 书架视图（v1.5）：书目按分类上架成竖排彩色书脊 + 木质搁板（不是表格行）；
+ *      书脊宽高错落、悬停抽出并露出编辑/删除、工具栏全选联动、收起书架、移动 390 适配
  *
  * mock 升级为「虚拟仓库」：一份 files: Map<path, text>，blob / tree / commit 走
  * Git Data API 时把 tree entries 真正落到虚拟仓库，notes.json 与 notes/ 目录清单
@@ -2527,6 +2529,188 @@ async function main() {
       pE2.errs.expected404 === 1 && pE2.errs.console.length === 0 && pE2.errs.pageerr.length === 0 && pE2.errs.failed.length === 0,
       JSON.stringify(pE2.errs));
     await pageE2.close();
+  }
+
+  /* ---------- ㉚ 书架视图（v1.5：书目按分类上架，竖排彩色书脊，不是表格行） ---------- */
+  {
+    const mockS = makeMock();
+    const pS = await openPage(browser, mockS);
+    const pageS = pS.page;
+    await pageS.goto(BASE, { waitUntil: 'domcontentloaded' });
+    await sleep(200);
+    await connect(pageS);
+    await sleep(200);
+    const shelf = await pageS.evaluate(() => {
+      const groups = Array.from(document.querySelectorAll('#tbl tbody.group'));
+      const rows = Array.from(document.querySelectorAll('#tbl tr.note-row'));
+      const css = el => getComputedStyle(el);
+      const rect = el => el.getBoundingClientRect();
+      const books = rows.map(r => {
+        const t = r.querySelector('td.title button.t');
+        const rr = rect(r);
+        return {
+          cat: r.getAttribute('data-cat'),
+          w: Math.round(rr.width), h: Math.round(rr.height),
+          wm: t ? css(t).writingMode : '',
+          bg: css(r).backgroundColor,
+          color: css(r).color
+        };
+      });
+      const shelves = groups.map(g => {
+        const gb = Array.from(g.querySelectorAll('tr.note-row')).map(rect);
+        const plank = g.querySelector('tr.shelf-plank');
+        const pr = plank ? rect(plank) : null;
+        return {
+          cat: g.getAttribute('data-cat'),
+          books: gb.length,
+          hasPlank: !!plank,
+          plankH: pr ? Math.round(pr.height) : 0,
+          plankTop: pr ? Math.round(pr.top) : null,
+          maxBookBottom: gb.length ? Math.round(Math.max(...gb.map(b => b.bottom))) : null
+        };
+      });
+      return {
+        tab: document.getElementById('tbl') ? document.getElementById('tbl').tagName : '',
+        theadHidden: (() => { const th = document.querySelector('#tbl thead'); return !th || css(th).display === 'none'; })(),
+        groups: groups.length,
+        shelves,
+        books: rows.length,
+        widths: Array.from(new Set(books.map(b => b.w))).sort((a, b) => a - b),
+        heights: Array.from(new Set(books.map(b => b.h))).sort((a, b) => a - b),
+        wm: Array.from(new Set(books.map(b => b.wm))),
+        colors: Array.from(new Set(books.map(b => b.bg))),
+        transparentBg: books.filter(b => !b.bg || b.bg === 'rgba(0, 0, 0, 0)' || b.bg === 'transparent').length,
+        pickAllHidden: document.getElementById('pickAllWrap').hidden,
+        sw: document.documentElement.scrollWidth, iw: window.innerWidth
+      };
+    });
+    ok('㉚ 书架视图：thead 隐藏、' + exp.catCount + ' 层分类书架、' + TOTAL0 + ' 本书全部渲染成书脊',
+      shelf.theadHidden && shelf.groups === exp.catCount && shelf.books === TOTAL0 && shelf.pickAllHidden === false,
+      JSON.stringify({ theadHidden: shelf.theadHidden, groups: shelf.groups, books: shelf.books }));
+    ok('㉚ 每本书是竖排书脊：writing-mode=vertical-rl、分类配色（' + exp.catCount + ' 色）、无透明书脊',
+      shelf.wm.length === 1 && shelf.wm[0] === 'vertical-rl' && shelf.colors.length === exp.catCount && shelf.transparentBg === 0,
+      JSON.stringify({ wm: shelf.wm, colors: shelf.colors.length, transparent: shelf.transparentBg }));
+    ok('㉚ 书脊宽高有自然错落（不是千篇一律的格子）',
+      shelf.widths.length >= 2 && shelf.heights.length >= 2 && shelf.widths.every(w => w >= 56 && w <= 72) && shelf.heights.every(h => h >= 150 && h <= 200),
+      JSON.stringify({ widths: shelf.widths, heights: shelf.heights }));
+    ok('㉚ 每个分类都有一块搁板，书脊底边正好落在搁板上',
+      shelf.shelves.length === exp.catCount
+      && shelf.shelves.every(s => s.hasPlank && Math.abs(s.plankTop - s.maxBookBottom) <= 2 && s.plankH >= 10 && s.plankH <= 16),
+      JSON.stringify(shelf.shelves.slice(0, 3)));
+    ok('㉚ 桌面 1440：书架无横向溢出', shelf.sw <= shelf.iw, JSON.stringify({ sw: shelf.sw, iw: shelf.iw }));
+
+    /* 悬停抽出 + 操作条显形 */
+    const b2 = await pageS.$('#tbl tr.note-row[data-id="2"]');
+    await b2.hover();
+    await sleep(260);
+    const hovS = await pageS.evaluate(() => {
+      const row = document.querySelector('#tbl tr.note-row[data-id="2"]');
+      const ops = row.querySelector('td.ops');
+      const btn = row.querySelector('button[data-act="edit"]');
+      const cs = getComputedStyle(row);
+      const m = cs.transform.match(/matrix\(([^)]+)\)/);
+      const ty = m ? Number(m[1].split(',')[5]) : 0;
+      const br = btn.getBoundingClientRect();
+      const hit = document.elementFromPoint(br.left + br.width / 2, br.top + br.height / 2);
+      const hitBtn = hit && hit.closest ? hit.closest('button[data-act]') : null;
+      return {
+        transform: cs.transform,
+        ty: ty,
+        opsOpacity: getComputedStyle(ops).opacity,
+        hitAct: hitBtn ? hitBtn.getAttribute('data-act') : null
+      };
+    });
+    ok('㉚ 悬停书脊：整本向上抽出 8px、底部露出可点的「编辑/删除」',
+      /matrix/.test(hovS.transform) && hovS.ty <= -6 && hovS.opsOpacity === '1' && hovS.hitAct === 'edit',
+      JSON.stringify(hovS));
+    await pageS.mouse.move(4, 4);
+    await sleep(220);
+    const unhov = await pageS.evaluate(() => getComputedStyle(document.querySelector('#tbl tr.note-row[data-id="2"]')).transform);
+    ok('㉚ 鼠标移开：书脊落回书架、操作条隐藏', unhov === 'none' || /matrix\(1, 0, 0, 1, 0, 0\)/.test(unhov), unhov);
+
+    /* 工具栏「全选」可用，与批量栏 / picked 状态联动 */
+    await pageS.evaluate(() => document.getElementById('pickAll').click());
+    await sleep(160);
+    const selAll = await pageS.evaluate(() => ({
+      picked: document.querySelectorAll('#tbl tr.note-row.picked').length,
+      bulkShow: document.getElementById('bulkbar').classList.contains('show'),
+      bulkCount: document.getElementById('bulkCount').textContent,
+      pickAll: document.getElementById('pickAll').checked,
+      checkAll: document.getElementById('checkAll') ? document.getElementById('checkAll').checked : null
+    }));
+    ok('㉚ 工具栏点「全选」→ ' + TOTAL0 + ' 本书全勾（书脊抽出 + 批量栏出现），#checkAll 同步',
+      selAll.picked === TOTAL0 && selAll.bulkShow === true && selAll.bulkCount === '已选 ' + TOTAL0 + ' 本'
+      && selAll.pickAll === true && selAll.checkAll === true, JSON.stringify(selAll));
+    await pageS.evaluate(() => document.getElementById('pickAll').click());
+    await sleep(160);
+    const selNone = await pageS.evaluate(() => ({
+      picked: document.querySelectorAll('#tbl tr.note-row.picked').length,
+      bulkShow: document.getElementById('bulkbar').classList.contains('show'),
+      pickAll: document.getElementById('pickAll').checked
+    }));
+    ok('㉚ 再点「全选」取消：书脊全部落回、批量栏收起', selNone.picked === 0 && selNone.bulkShow === false && selNone.pickAll === false, JSON.stringify(selNone));
+
+    /* 收起一层书架：书脊和搁板一并收起 */
+    await pageS.evaluate(() => document.querySelector('#tbl tbody.group button.group-head').click());
+    await sleep(180);
+    const colS = await pageS.evaluate(() => {
+      const g = document.querySelector('#tbl tbody.group');
+      return {
+        books: g.querySelectorAll('tr.note-row').length,
+        plank: g.querySelectorAll('tr.shelf-plank').length,
+        hint: g.querySelector('.g-hint').textContent,
+        otherBooks: document.querySelectorAll('#tbl tr.note-row').length
+      };
+    });
+    ok('㉚ 点分组标题收起一层书架：该层书脊与搁板隐藏，其它层照常上架',
+      colS.books === 0 && colS.plank === 0 && colS.hint === '展开' && colS.otherBooks < TOTAL0 && colS.otherBooks > 0,
+      JSON.stringify(colS));
+    await pageS.evaluate(() => document.querySelector('#tbl tbody.group button.group-head').click());
+    await sleep(180);
+
+    /* 移动 390：书脊缩窄排满一屏不横向滚动，操作条常显
+       注：切 isMobile 会让 Chrome 重载页面（本地令牌自动重连），先等书架重新渲染 */
+    const navS = pageS.waitForNavigation({ waitUntil: 'domcontentloaded', timeout: 2000 }).catch(() => null);
+    await pageS.setViewport({ width: 390, height: 844, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
+    await navS;
+    await sleep(300);
+    // isMobile 切换会重载页面；本页 openPage 默认清掉 localStorage 令牌 → 重载后要重新连接
+    const needRecon = await pageS.evaluate(() => document.getElementById('listPanel').hidden
+      || document.querySelectorAll('#tbl tr.note-row').length === 0);
+    if (needRecon) await connect(pageS);
+    await waitUntil(() => pageS.evaluate(() => {
+      const r = document.querySelector('#tbl tr.note-row');
+      return !!r && Math.round(r.getBoundingClientRect().width) === 48
+        && document.querySelectorAll('#tbl tr.note-row').length === TOTAL0;
+    }), 8000);
+    await sleep(200);
+    const mobS = await pageS.evaluate(() => {
+      const rows = Array.from(document.querySelectorAll('#tbl tr.note-row'));
+      const first = rows[0];
+      const ops = first.querySelector('td.ops');
+      const tw = document.querySelector('.tablewrap');
+      const plank = document.querySelector('#tbl tr.shelf-plank');
+      const pr = plank ? plank.getBoundingClientRect() : null;
+      return {
+        sw: document.documentElement.scrollWidth, iw: window.innerWidth,
+        twSw: tw.scrollWidth, twCw: tw.clientWidth,
+        bookW: Math.round(first.getBoundingClientRect().width),
+        bookH: Math.round(first.getBoundingClientRect().height),
+        opsOpacity: getComputedStyle(ops).opacity,
+        plankRight: pr ? Math.round(pr.right) : null,
+        plankLeft: pr ? Math.round(pr.left) : null,
+        books: rows.length
+      };
+    });
+    ok('㉚ 移动 390：书脊缩窄为 48 宽、排满不横向滚动，操作条常显（无 hover 也能编辑/删除）',
+      mobS.sw <= mobS.iw && mobS.twSw <= mobS.twCw + 1 && mobS.books === TOTAL0
+      && mobS.bookW === 48 && mobS.bookH === 142 && mobS.opsOpacity === '1'
+      && mobS.plankLeft >= 0 && mobS.plankRight <= mobS.iw,
+      JSON.stringify(mobS));
+    await pageS.screenshot({ path: path.join(SHOTS, 'admin-v15-shelf-mobile.png'), fullPage: false });
+    ok('㉚ 书架视图页面无 console error / pageerror',
+      pS.errs.console.length === 0 && pS.errs.pageerr.length === 0 && pS.errs.failed.length === 0, JSON.stringify(pS.errs));
+    await pageS.close();
   }
 
   /* ---------- ⑳ 收尾：全程控制台干净 ---------- */
