@@ -13,6 +13,10 @@
                 + 上传发布流水线 + 分类管理 + 自动提取回顾观点 + 提交 loading）
    v1.5：读书笔记列表改为「书架」——按分类分层上架，每本书一条竖排彩色书脊
    （颜色 = 分类配色，书名竖排，底部评分，悬停抽出并露出编辑/删除）。
+   v1.6：书架 / 列表双视图并存，工具栏 #viewSwitch 切换，偏好记在 localStorage
+   （shuge-admin-view）。书架以展示为主（点书脊→预览翻阅→预览里「编辑」做基础修改，
+   不显示勾选框 / 行内操作条 / 批量栏）；列表以编辑为主（表格行、行内编辑 / 换正文 /
+   删除、勾选与批量栏、全选）。#tbl 挂 .view-shelf / .view-list 切换外观，DOM 钩子共用。
    ------------------------------------------------------------------
    视觉语言与 APP 一致：暖纸底 #FFFBF5 / 朱砂主色 #C97064 / 宋体标题。
    分类配色直接复用 APP 书卡封面色（CAT_COLORS），两端一眼同族。
@@ -305,11 +309,27 @@ button.cat-card[aria-pressed="true"]:hover { background: #FFFCF7; border-color: 
 .bulkbar select { padding: 4px 8px; font-size: 12.5px; border-radius: 8px; }
 .bulkbar .grow { flex: 1; }
 
-/* ---- 书架视图（v1.5：书目不再是表格行，改成按分类上架的竖排书脊） ----
+/* ---- 视图切换：书架（展示为主） / 列表（编辑为主） ----
    DOM 仍沿用 #tbl / tbody.group / tr.note-row / td.title 等钩子（事件委托、
-   行内编辑、测试都认它们），只是视觉上整棵 table 被拉平成 flex 书架：
-   thead 隐藏 → tbody.group 是「一层书架」→ tr.note-row 是「一本书脊」
-   → tr.shelf-plank 是「搁板」→ tr.editor 是搁板下方摊开的编辑台。 */
+   行内编辑、测试都认它们），由 #tbl 上的 .view-shelf / .view-list 切换外观：
+   - 书架视图：按分类上架的竖排彩色书脊 + 木质搁板；点书脊打开预览翻阅，
+     预览里点「编辑」做基础修改；不显示勾选框 / 行内操作条 / 批量栏。
+   - 列表视图：表格行；行内编辑 / 换正文 / 删除 / 勾选批量整理都在这里。 */
+.view-switch {
+  display: inline-flex; align-items: center; gap: 2px; padding: 2px;
+  background: #F4EEE4; border: 1px solid var(--line); border-radius: 999px;
+  flex-shrink: 0;
+}
+.view-switch button {
+  border: 0; background: transparent; color: var(--ink2); box-shadow: none;
+  font-size: 12px; line-height: 1.35; padding: 4px 12px; border-radius: 999px;
+}
+.view-switch button:hover:not(:disabled) { color: var(--ink); background: transparent; border-color: transparent; }
+.view-switch button[aria-pressed="true"] {
+  background: #fff; color: var(--accent-deep); font-weight: 600;
+  box-shadow: 0 1px 3px rgba(26,26,46,.14);
+}
+
 .pickall {
   display: inline-flex; align-items: center; gap: 5px; white-space: nowrap;
   font-size: 12px; color: var(--ink2); cursor: pointer; user-select: none;
@@ -321,24 +341,28 @@ button.cat-card[aria-pressed="true"]:hover { background: #FFFCF7; border-color: 
 .pickall[hidden] { display: none; }
 
 .tablewrap { overflow: visible; }
-#tbl { display: block; width: 100%; min-width: 0; font-size: 13.5px; }
-#tbl thead { display: none; }   /* 列头不再需要：全选在工具栏，编辑/删除在各书脊上 */
+.list-card[data-view="list"] .tablewrap { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+#tbl { width: 100%; font-size: 13.5px; border-collapse: collapse; }
+
+/* ======== 书架视图（#tbl.view-shelf）：展示为主 ======== */
+#tbl.view-shelf { display: block; width: 100%; min-width: 0; }
+#tbl.view-shelf thead { display: none; }   /* 列头不再需要：书脊视图不放勾选 / 批量操作 */
 
 /* 一层书架 */
-tbody.group {
+#tbl.view-shelf tbody.group {
   display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px 10px;
   width: 100%; box-sizing: border-box; padding: 4px 16px 0; margin-bottom: 18px;
   position: relative;
 }
-tbody.group > .group-row { order: 0; display: block; width: 100%; }
-tbody.group > .group-row > td { display: block; width: 100%; padding: 0; border: 0; background: transparent; }
-tbody.group > tr.note-row { order: 10; }
-tbody.group > tr.shelf-plank { order: 50; }
-tbody.group > tr.editor { order: 60; }
+#tbl.view-shelf tbody.group > .group-row { order: 0; display: block; width: 100%; }
+#tbl.view-shelf tbody.group > .group-row > td { display: block; width: 100%; padding: 0; border: 0; background: transparent; }
+#tbl.view-shelf tbody.group > tr.note-row { order: 10; }
+#tbl.view-shelf tbody.group > tr.shelf-plank { order: 50; }
+#tbl.view-shelf tbody.group > tr.editor { order: 60; }
 /* 空态（没有 tbody.group）也按块排 */
-#tbl > tbody:not(.group) { display: block; }
-#tbl > tbody:not(.group) > tr { display: block; }
-#tbl > tbody:not(.group) > tr > td { display: block; padding: 0; border: 0; }
+#tbl.view-shelf > tbody:not(.group) { display: block; }
+#tbl.view-shelf > tbody:not(.group) > tr { display: block; }
+#tbl.view-shelf > tbody:not(.group) > tr > td { display: block; padding: 0; border: 0; }
 
 /* 分类组头：搁板上方的小标签 */
 button.group-head {
@@ -361,15 +385,15 @@ tr.group-row.collapsed .chev { transform: rotate(-90deg); }
 .g-hint { font-size: 11.5px; color: var(--ink3); flex-shrink: 0; }
 
 /* 木质搁板 */
-tr.shelf-plank {
+#tbl.view-shelf tr.shelf-plank {
   display: block; width: 100%; height: 13px; margin-top: -12px; border-radius: 5px;
   background: linear-gradient(180deg, #EFDCC3 0%, #E4CCA9 36%, #D4B58A 56%, #BE9B6C 100%);
   box-shadow: 0 8px 14px -9px rgba(90,62,34,.6), inset 0 1px 0 rgba(255,255,255,.6), inset 0 -2px 0 rgba(120,86,48,.28);
 }
-tr.shelf-plank > td { display: none; }
+#tbl.view-shelf tr.shelf-plank > td { display: none; }
 
 /* 书脊 */
-tr.note-row {
+#tbl.view-shelf tr.note-row {
   --bc: #8C8C94; --bw: 58px; --bh: 172px;
   position: relative; display: flex; flex-direction: column; align-items: center;
   width: var(--bw); height: var(--bh); flex: 0 0 auto;
@@ -380,31 +404,27 @@ tr.note-row {
     var(--bc);
   box-shadow: inset 0 0 0 1px rgba(255,255,255,.12), 2px 5px 10px -5px rgba(26,26,46,.45);
   transition: transform .18s ease, box-shadow .18s ease;
-  cursor: default;
+  cursor: pointer;
 }
-tr.note-row::before {   /* 书脊两端的压纹 */
+#tbl.view-shelf tr.note-row::before {   /* 书脊两端的压纹 */
   content: ''; position: absolute; left: 4px; right: 4px; top: 25px; bottom: 25px;
   border-top: 1px solid rgba(255,255,255,.22); border-bottom: 1px solid rgba(255,255,255,.22);
   border-radius: 2px; pointer-events: none;
 }
-tr.note-row > td { display: block; padding: 0; border: 0; background: transparent; }
-
-tr.note-row td.chk { position: absolute; top: 6px; left: 6px; z-index: 4; width: auto; }
-tr.note-row td.chk input.rowcheck {
-  display: block; width: 13px; height: 13px; margin: 0; padding: 0; cursor: pointer;
-  accent-color: #FFFDF8; opacity: .8; filter: drop-shadow(0 1px 1px rgba(0,0,0,.35));
-}
-tr.note-row td.chk input.rowcheck:checked { opacity: 1; }
-tr.note-row td.num {
+#tbl.view-shelf tr.note-row > td { display: block; padding: 0; border: 0; background: transparent; }
+/* 书脊视图不放勾选框 / 行内操作条（勾选与批量只在列表视图里做） */
+#tbl.view-shelf tr.note-row td.chk,
+#tbl.view-shelf tr.note-row td.ops { display: none; }
+#tbl.view-shelf tr.note-row td.num {
   position: absolute; top: 7px; right: 6px; z-index: 2; width: auto;
   font-size: 9.5px; line-height: 1; color: rgba(255,255,255,.62);
   font-variant-numeric: tabular-nums; pointer-events: none;
 }
-tr.note-row td.title {
+#tbl.view-shelf tr.note-row td.title {
   flex: 1; min-height: 0; width: 100%; display: flex; align-items: center; justify-content: center;
-  padding: 24px 4px 26px; overflow: hidden; z-index: 1;
+  padding: 24px 4px; overflow: hidden; z-index: 1;
 }
-tr.note-row td.title button.t {
+#tbl.view-shelf tr.note-row td.title button.t {
   writing-mode: vertical-rl; text-orientation: mixed;
   display: block; width: auto; max-width: 100%; max-height: 100%;
   padding: 0 7px; margin: 0;
@@ -413,76 +433,138 @@ tr.note-row td.title button.t {
   color: #FFFCF5; text-align: start; text-shadow: 0 1px 2px rgba(0,0,0,.28);
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer;
 }
-tr.note-row td.title button.t:hover:not(:disabled) {
+#tbl.view-shelf tr.note-row td.title button.t:hover:not(:disabled) {
   background: transparent; border-color: transparent; color: #fff;
   text-decoration: underline; text-underline-offset: 2px; text-decoration-thickness: 1px;
 }
-tr.note-row td.title .f { display: none; }
-tr.note-row td.author, tr.note-row td.date-cell { display: none; }
+#tbl.view-shelf tr.note-row td.title .f { display: none; }
+#tbl.view-shelf tr.note-row td.author,
+#tbl.view-shelf tr.note-row td.date-cell { display: none; }
 
-tr.note-row td.rt {
+#tbl.view-shelf tr.note-row td.rt {
   position: absolute; left: 0; right: 0; bottom: 6px; z-index: 2;
   display: flex; justify-content: center; pointer-events: none;
 }
-tr.note-row td.rt .pill {
+#tbl.view-shelf tr.note-row td.rt .pill {
   display: inline-block; font-size: 10px; line-height: 1.4; padding: 1px 5px; border-radius: 999px;
   background: rgba(255,255,255,.2); color: #FFF8EA; font-weight: 600;
   white-space: nowrap; font-variant-numeric: tabular-nums; text-shadow: 0 1px 1px rgba(0,0,0,.22);
 }
-tr.note-row td.rt .pill.norate { background: rgba(255,255,255,.12); color: rgba(255,255,255,.62); font-weight: 500; }
+#tbl.view-shelf tr.note-row td.rt .pill.norate { background: rgba(255,255,255,.12); color: rgba(255,255,255,.62); font-weight: 500; }
 
-/* 书脊底部悬停操作条（平时透明但可命中；悬停/聚焦即显形） */
-tr.note-row td.ops {
-  position: absolute; left: 0; right: 0; bottom: 5px; z-index: 5;
-  display: flex; justify-content: center; gap: 2px; padding: 0 2px;
-  text-align: center; white-space: nowrap;
-  opacity: 0; transition: opacity .15s ease; pointer-events: auto;
-}
-tr.note-row td.ops button {
-  margin: 0; padding: 2px 3px; font-size: 9.5px; line-height: 1.25; border-radius: 5px;
-  background: rgba(255,253,248,.96); border: 1px solid rgba(26,26,46,.12); color: #33333F;
-  box-shadow: 0 2px 5px -2px rgba(0,0,0,.35);
-}
-tr.note-row td.ops button:hover:not(:disabled) { background: #fff; border-color: #DCCFBC; }
-tr.note-row td.ops button.del { color: var(--danger); }
-tr.note-row:hover, tr.note-row:focus-within {
+/* 悬停：整本抽出一点，提示可以点开翻阅 */
+#tbl.view-shelf tr.note-row:hover,
+#tbl.view-shelf tr.note-row:focus-within {
   transform: translateY(-8px); z-index: 8;
   box-shadow: inset 0 0 0 1px rgba(255,255,255,.16), 4px 12px 18px -8px rgba(26,26,46,.5);
 }
-tr.note-row:hover td.ops, tr.note-row:focus-within td.ops { opacity: 1; }
 
-/* 已勾选：书被抽出半截 + 朱砂书签 */
-tr.note-row.picked {
-  transform: translateY(-9px); z-index: 6;
-  box-shadow: 0 0 0 2px #FFFBF5, 0 0 0 4px var(--accent), 4px 12px 16px -8px rgba(26,26,46,.45);
-}
-tr.note-row.picked::after {
-  content: ''; position: absolute; top: -1px; right: 7px; width: 8px; height: 16px;
-  background: #D9695C; clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 76%, 0 100%);
-  filter: drop-shadow(0 1px 1px rgba(0,0,0,.25));
-}
-
-/* ---- 行内编辑：搁板下方摊开的编辑台 ---- */
-tr.editor { display: block; width: 100%; margin-top: 6px; }
-tr.editor > td { display: block; padding: 0; border: 0; background: transparent; }
+/* ---- 书架视图：行内编辑（从预览点「编辑」进来）在搁板下方摊开 ---- */
+#tbl.view-shelf tr.editor { display: block; width: 100%; margin-top: 6px; }
+#tbl.view-shelf tr.editor > td { display: block; padding: 0; border: 0; background: transparent; }
 .editor-box {
   padding: 15px 18px 15px 16px; border: 1px solid var(--line2); border-left: 3px solid var(--accent);
   border-radius: 12px; background: #FFFCF5; box-shadow: var(--shadow-sm);
 }
-.editor-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px 14px; margin-bottom: 13px; }
+.editor-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px 14px; margin-bottom: 13px; align-items: start; }
 .field { display: flex; flex-direction: column; gap: 4px; }
 .field label { font-size: 11.5px; color: var(--ink3); letter-spacing: .3px; }
 .field input, .field select { width: 100%; background: #fff; }
+datalist { display: none; }   /* 候选列表只作下拉提示，不占版面（避免被同名 id 样式撑开编辑台） */
 .editor-actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .editor-actions .note { font-size: 12px; color: var(--ink3); }
 
-/* 触屏没有 hover：操作条常显，评分挪到操作条上方 */
-@media (hover: none) {
-  tr.note-row td.ops { opacity: 1; }
-  tr.note-row td.rt { bottom: 26px; }
+/* ======== 列表视图（#tbl.view-list）：编辑为主 ======== */
+#tbl.view-list { display: table; width: 100%; min-width: 640px; border-collapse: collapse; }
+#tbl.view-list thead { display: table-header-group; }
+#tbl.view-list thead th {
+  text-align: left; font-weight: 500; color: var(--ink3); font-size: 11.5px; letter-spacing: .4px;
+  padding: 9px 12px; border-bottom: 1px solid var(--line); white-space: nowrap;
+  background: #FDFBF6;
 }
+#tbl.view-list th.c-chk, #tbl.view-list td.chk { width: 36px; padding-left: 16px; padding-right: 0; }
+#tbl.view-list th.c-id, #tbl.view-list td.num {
+  width: 42px; color: var(--ink3); font-variant-numeric: tabular-nums; font-size: 12.5px;
+}
+#tbl.view-list th.c-author { width: 118px; }
+#tbl.view-list th.c-date { width: 100px; }
+#tbl.view-list th.c-rt { width: 82px; }
+#tbl.view-list th.c-ops { width: 124px; }
 
-/* ---- 空态 / 加载 ---- */
+#tbl.view-list tbody.group { display: table-row-group; }
+#tbl.view-list tr.group-row { display: table-row; }
+#tbl.view-list tr.group-row > td {
+  display: table-cell; padding: 0; border-bottom: 1px solid var(--line); background: #FCF9F3;
+}
+#tbl.view-list button.group-head { padding: 9px 16px 9px 14px; border-radius: 0; }
+#tbl.view-list button.group-head:hover:not(:disabled) { background: #F9F3E9; }
+#tbl.view-list tr.group-row.collapsed td { border-bottom-color: var(--line); }
+#tbl.view-list tr.shelf-plank { display: none; }
+
+#tbl.view-list tr.note-row {
+  display: table-row; width: auto; height: auto; background: none; box-shadow: none;
+  border-radius: 0; transition: none; cursor: default;
+}
+#tbl.view-list tr.note-row::before,
+#tbl.view-list tr.note-row::after { display: none; }
+#tbl.view-list tr.note-row > td {
+  display: table-cell; position: static; padding: 9px 12px; border-bottom: 1px solid #F5F0E7;
+  vertical-align: middle; background: transparent; transition: background .12s ease;
+}
+#tbl.view-list tr.note-row:hover,
+#tbl.view-list tr.note-row:focus-within { transform: none; z-index: auto; box-shadow: none; }
+#tbl.view-list tr.note-row:hover > td { background: #FDFAF5; }
+#tbl.view-list tr.note-row.picked { transform: none; z-index: auto; box-shadow: none; }
+#tbl.view-list tr.note-row.picked > td { background: #FFF9F4; }
+#tbl.view-list td.chk input.rowcheck { display: inline-block; width: 15px; height: 15px; opacity: 1; filter: none; }
+#tbl.view-list td.title { max-width: 340px; }
+#tbl.view-list td.title button.t {
+  writing-mode: horizontal-tb; display: block; width: 100%; max-width: 100%; max-height: none;
+  padding: 0; text-align: left; font-family: inherit; font-size: 13.5px; font-weight: 550;
+  line-height: 1.4; letter-spacing: 0; text-shadow: none; color: var(--ink);
+  background: transparent; border: 0; border-radius: 0; box-shadow: none;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+#tbl.view-list td.title button.t:hover:not(:disabled) {
+  background: transparent; border-color: transparent; color: var(--accent-deep);
+  text-decoration: underline; text-underline-offset: 3px; text-decoration-thickness: 1px;
+}
+#tbl.view-list td.title .f {
+  display: block; font-size: 11.5px; color: var(--ink3);
+  font-family: ui-monospace, Menlo, monospace; margin-top: 1px;
+}
+#tbl.view-list td.author {
+  color: var(--ink2); font-size: 13px; overflow: hidden; text-overflow: ellipsis;
+  white-space: nowrap; max-width: 130px;
+}
+#tbl.view-list td.date-cell {
+  color: var(--ink2); font-size: 12.5px; font-variant-numeric: tabular-nums; white-space: nowrap;
+}
+#tbl.view-list td.rt { text-align: left; }
+#tbl.view-list td.rt .pill {
+  display: inline-block; font-size: 11.5px; line-height: 1.4; padding: 1px 8px; border-radius: 999px;
+  background: #FBF1DC; color: var(--gold); font-weight: 600; white-space: nowrap;
+  font-variant-numeric: tabular-nums; text-shadow: none;
+}
+#tbl.view-list td.rt .pill.norate { background: #F4F3F0; color: var(--ink3); font-weight: 400; }
+#tbl.view-list td.ops {
+  opacity: 1; text-align: right; white-space: nowrap; padding-right: 14px; pointer-events: auto;
+}
+#tbl.view-list td.ops button {
+  display: inline-block; margin: 0 0 0 2px; padding: 4px 10px; font-size: 12.5px; border-radius: 8px;
+  background: transparent; border: 1px solid transparent; box-shadow: none; color: var(--ink2);
+}
+#tbl.view-list td.ops button:hover:not(:disabled) { background: var(--accent-soft); border-color: transparent; color: var(--accent-deep); }
+#tbl.view-list td.ops button.del:hover:not(:disabled) { background: var(--danger-soft); color: var(--danger); }
+
+#tbl.view-list tr.editor { display: table-row; margin-top: 0; }
+#tbl.view-list tr.editor > td {
+  display: table-cell; padding: 0; border-bottom: 1px solid var(--line); background: #FFFCF5;
+}
+#tbl.view-list tr.editor .editor-box { border-radius: 0; box-shadow: none; border: 0; border-left: 3px solid var(--accent); }
+#tbl.view-list > tbody:not(.group) > tr > td { display: table-cell; padding: 0; border: 0; }
+
+/* 空态 / 加载 */
 .empty { text-align: center; color: var(--ink3); padding: 46px 20px; font-size: 13px; }
 .empty .big { font-family: var(--serif); font-size: 16px; color: var(--ink2); margin-bottom: 4px; }
 .empty svg { width: 34px; height: 34px; color: #DDD3C3; margin-bottom: 8px; }
@@ -761,14 +843,26 @@ button.audit-item:hover:not(:disabled) { border-color: #E6C9BF; background: #FFF
   .cc-count { font-size: 21px; }
   .searchbox { max-width: none; }
   /* 书架移动端：书脊缩窄，四指并排也放得下，不出现横向滚动 */
-  tbody.group { padding: 4px 10px 0; gap: 10px 8px; }
-  tr.note-row { width: 48px; height: 142px; }
-  tr.note-row td.title { padding: 22px 2px 32px; }
-  tr.note-row td.title button.t { padding: 0 5px; font-size: 12px; letter-spacing: .4px; }
-  tr.note-row td.ops { bottom: 4px; gap: 1px; padding: 0 1px; }
-  tr.note-row td.ops button { padding: 1px 2px; font-size: 9px; }
-  tr.note-row td.rt { bottom: 27px; }   /* 高于常显的操作条（触屏 hover:none 时操作条不会隐藏） */
-  tr.note-row td.rt .pill { font-size: 9px; padding: 1px 4px; }
+  #tbl.view-shelf tbody.group { padding: 4px 10px 0; gap: 10px 8px; }
+  #tbl.view-shelf tr.note-row { width: 48px; height: 142px; }
+  #tbl.view-shelf tr.note-row td.title { padding: 22px 2px; }
+  #tbl.view-shelf tr.note-row td.title button.t { padding: 0 5px; font-size: 12px; letter-spacing: .4px; }
+  #tbl.view-shelf tr.note-row td.rt { bottom: 5px; }
+  #tbl.view-shelf tr.note-row td.rt .pill { font-size: 9px; padding: 1px 4px; }
+  /* 列表移动端：收窄列宽，隐藏作者 / 日期列，保证不横向滚动 */
+  #tbl.view-list { min-width: 0; }
+  #tbl.view-list thead th, #tbl.view-list tr.note-row > td { padding-left: 8px; padding-right: 8px; }
+  #tbl.view-list thead th.c-author, #tbl.view-list tr.note-row > td.author,
+  #tbl.view-list thead th.c-date, #tbl.view-list tr.note-row > td.date-cell { display: none; }
+  #tbl.view-list td.title { max-width: none; }
+  #tbl.view-list td.title button.t, #tbl.view-list td.title .f {
+    max-width: 122px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+  #tbl.view-list thead th.c-chk, #tbl.view-list tr.note-row > td.chk { padding-left: 12px; padding-right: 2px; width: 30px; }
+  #tbl.view-list thead th.c-id, #tbl.view-list tr.note-row > td.num { width: 24px; padding-left: 2px; padding-right: 2px; }
+  #tbl.view-list thead th.c-rt, #tbl.view-list tr.note-row > td.rt { width: 56px; padding-left: 4px; padding-right: 4px; }
+  #tbl.view-list thead th.c-ops, #tbl.view-list tr.note-row > td.ops { width: 80px; padding-left: 0; padding-right: 6px; }
+  #tbl.view-list td.ops button { padding: 4px 3px; margin-left: 0; font-size: 11.5px; }
   .editor-grid { grid-template-columns: 1fr 1fr; }
   .viewer-panel { width: 100vw; box-shadow: none; }
   .viewer-head { padding: 12px 14px 11px; gap: 8px; }
@@ -863,13 +957,17 @@ button.audit-item:hover:not(:disabled) { border-color: #E6C9BF; background: #FFF
 
     <div class="sec-head" style="margin-bottom:10px">
       <h2>读书笔记</h2>
-      <span class="tip">按分类上架 · 点书脊看笔记正文 · 悬停书脊可编辑 / 删除 · 点分组标题收起 / 展开</span>
+      <span class="tip" id="listTip">按分类上架 · 点书脊翻阅 · 预览里点「编辑」做基础修改</span>
     </div>
-    <div class="list-card card">
+    <div class="list-card card" id="listCard">
       <div class="toolbar">
         <div class="searchbox">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg>
           <input type="search" id="q" placeholder="搜书名 / 作者 / 分类 / ID" aria-label="搜索书目">
+        </div>
+        <div class="view-switch" id="viewSwitch" role="group" aria-label="展示方式">
+          <button type="button" data-view="shelf" aria-pressed="true" title="书架视图：按分类上架的书脊，点书翻阅 / 基础编辑">书架</button>
+          <button type="button" data-view="list" aria-pressed="false" title="列表视图：表格行，编辑 / 换正文 / 删除 / 批量整理">列表</button>
         </div>
         <span id="countInfo" class="count-pill"></span>
         <label class="pickall" id="pickAllWrap" hidden><input type="checkbox" id="pickAll" aria-label="全选当前列表"><span>全选</span></label>
@@ -1035,6 +1133,7 @@ button.audit-item:hover:not(:disabled) { border-color: #E6C9BF; background: #FFF
   const REPO = 'html-notes-preview';
   const BRANCH = 'main';
   const TOKEN_KEY = 'shuge-admin-token';
+  const VIEW_KEY = 'shuge-admin-view';   // 展示方式偏好：'shelf'（书架） / 'list'（列表）
   /* 孤儿正文的外链（GitHub 上的 blob 页） */
   const GH_BLOB = 'https://github.com/' + OWNER + '/' + REPO + '/blob/' + BRANCH + '/notes/';
 
@@ -1069,6 +1168,7 @@ button.audit-item:hover:not(:disabled) { border-color: #E6C9BF; background: #FFF
   let notes = [];          // notes.json 的内容
   let notesSha = '';       // 当前 notes.json 的 blob sha（PUT 时要带）
   let editingId = null;    // 正在行内编辑哪一条
+  let viewMode = 'shelf';  // 展示方式：shelf 书架（展示为主）/ list 列表（编辑为主）
   let selected = new Set();
   let busy = false;
   let activeCat = '';      // 分类卡筛选（'' = 全部）
@@ -1534,6 +1634,41 @@ button.audit-item:hover:not(:disabled) { border-color: #E6C9BF; background: #FFF
     }).join('');
   }
 
+  /* ---------------- 展示方式：书架 / 列表 ---------------- */
+  /* 书架以展示为主（点书翻阅 + 预览里基础编辑），列表以编辑为主（行内编辑 / 批量整理） */
+  function applyViewMode() {
+    const shelf = viewMode !== 'list';
+    const tbl = $('tbl');
+    tbl.className = shelf ? 'view-shelf' : 'view-list';
+    const card = $('listCard');
+    if (card) card.setAttribute('data-view', shelf ? 'shelf' : 'list');
+    const sw = $('viewSwitch');
+    if (sw) {
+      const btns = sw.querySelectorAll('button[data-view]');
+      for (let i = 0; i < btns.length; i++) {
+        btns[i].setAttribute('aria-pressed', btns[i].getAttribute('data-view') === viewMode ? 'true' : 'false');
+      }
+    }
+    const tip = $('listTip');
+    if (tip) {
+      tip.textContent = shelf
+        ? '按分类上架 · 点书脊翻阅 · 预览里点「编辑」做基础修改'
+        : '列表视图 · 点「编辑」行内修改 · 换正文 / 删除 · 勾选后批量整理';
+    }
+    if (shelf) {
+      $('pickAllWrap').hidden = true;
+      $('bulkbar').classList.remove('show');
+    }
+  }
+
+  function setViewMode(v) {
+    viewMode = v === 'list' ? 'list' : 'shelf';
+    try { localStorage.setItem(VIEW_KEY, viewMode); } catch (_) { /* 忽略 */ }
+    if (viewMode === 'shelf') selected.clear();   // 书架不展示勾选，避免隐形批量操作
+    applyViewMode();
+    if (notes.length) render();
+  }
+
   /* ---------------- 渲染：列表 ---------------- */
   function render() {
     // 正在筛选的分类若已被改名 / 删空，自动放开
@@ -1544,6 +1679,8 @@ button.audit-item:hover:not(:disabled) { border-color: #E6C9BF; background: #FFF
     renderStats();
     renderCats();
     renderAudit();
+    applyViewMode();
+    const shelf = viewMode !== 'list';
 
     const rows = filtered();
     $('countInfo').textContent = rows.length === notes.length
@@ -1552,7 +1689,7 @@ button.audit-item:hover:not(:disabled) { border-color: #E6C9BF; background: #FFF
     $('clearFilters').hidden = !(activeCat || onlyMissing || q);
 
     const groups = buildGroups(rows);
-    $('pickAllWrap').hidden = groups.length === 0;
+    $('pickAllWrap').hidden = shelf || groups.length === 0;
     let body = '';
     if (!groups.length) {
       body = '<tbody><tr><td colspan="7"><div class="empty">'
@@ -1580,7 +1717,7 @@ button.audit-item:hover:not(:disabled) { border-color: #E6C9BF; background: #FFF
             body += noteRow(n);
             if (editingId === n.id) body += editorRow(n);
           }
-          body += '<tr class="shelf-plank" aria-hidden="true"><td colspan="7"></td></tr>';
+          if (shelf) body += '<tr class="shelf-plank" aria-hidden="true"><td colspan="7"></td></tr>';
         }
         body += '</tbody>';
       }
@@ -1710,8 +1847,8 @@ button.audit-item:hover:not(:disabled) { border-color: #E6C9BF; background: #FFF
       + '<div class="editor-grid">'
       + field('书名', 'e-title', n.title || '')
       + field('作者', 'e-author', n.author || '')
-      + '<div class="field"><label for="e-category">分类</label><input id="e-category" list="catList" value="' + esc(n.category || '') + '">'
-      + '<datalist id="catList">' + cats.map(c => '<option value="' + esc(c) + '"></option>').join('') + '</datalist></div>'
+      + '<div class="field"><label for="e-category">分类</label><input id="e-category" list="e-catList" value="' + esc(n.category || '') + '">'
+      + '<datalist id="e-catList">' + cats.map(c => '<option value="' + esc(c) + '"></option>').join('') + '</datalist></div>'
       + field('日期', 'e-date', n.date || '', 'date')
       + field('豆瓣评分', 'e-rating', n.rating || '', 'text', '如 8.6，留空则不显示')
       + '</div>'
@@ -1731,7 +1868,7 @@ button.audit-item:hover:not(:disabled) { border-color: #E6C9BF; background: #FFF
 
   function updateBulkBar() {
     const bar = $('bulkbar');
-    if (selected.size) {
+    if (selected.size && viewMode === 'list') {
       bar.classList.add('show');
       $('bulkCount').textContent = '已选 ' + selected.size + ' 本';
     } else {
@@ -2751,7 +2888,7 @@ button.audit-item:hover:not(:disabled) { border-color: #E6C9BF; background: #FFF
     $('countInfo').textContent = '';
     $('bulkCount').textContent = '';
     $('bulkbar').classList.remove('show');
-    const cl = document.getElementById('catList');   // 行内编辑里的 datalist，可能不存在
+    const cl = document.getElementById('e-catList');   // 行内编辑里的分类候选 datalist（与分类管理弹窗的 #catList 区分），可能不存在
     if (cl) cl.innerHTML = '';
     $('pubCatList').innerHTML = '';
     $('viewerTitle').textContent = '';
@@ -2792,7 +2929,15 @@ button.audit-item:hover:not(:disabled) { border-color: #E6C9BF; background: #FFF
   }));
 
   $('q').addEventListener('input', render);
-  // 工具栏「全选」（书脊视图里列头 #checkAll 不显示，全选入口放这里，两者状态同步）
+  // 展示方式切换：书架 ↔ 列表（偏好记在 localStorage，下次打开保持）
+  $('viewSwitch').addEventListener('click', function (e) {
+    const b = e.target.closest('button[data-view]');
+    if (!b) return;
+    const v = b.getAttribute('data-view');
+    if (v === viewMode) return;
+    setViewMode(v);
+  });
+  // 工具栏「全选」（列表视图下显示，与表头 #checkAll 状态同步）
   $('pickAll').addEventListener('change', function () {
     const rows = filtered();
     if (this.checked) rows.forEach(n => selected.add(n.id));
@@ -3007,6 +3152,12 @@ button.audit-item:hover:not(:disabled) { border-color: #E6C9BF; background: #FFF
 
   // 表格事件委托：编辑 / 保存 / 取消 / 删除 / 分组收起 / 勾选
   $('tbl').addEventListener('click', function (e) {
+    /* 书架视图：点整本书脊都打开正文预览（翻阅）；操作只留「预览 → 编辑」一条路 */
+    if (viewMode === 'shelf' && !e.target.closest('button[data-act], input, a')) {
+      const row = e.target.closest('tr.note-row');
+      if (row) openViewer(noteById(row.getAttribute('data-id')));
+      return;
+    }
     const btn = e.target.closest('button[data-act]');
     if (!btn) return;
     const id = btn.getAttribute('data-id');
@@ -3061,6 +3212,8 @@ button.audit-item:hover:not(:disabled) { border-color: #E6C9BF; background: #FFF
 
   /* ---------------- 启动 ---------------- */
   try { token = localStorage.getItem(TOKEN_KEY) || ''; } catch (_) { token = ''; }
+  try { viewMode = localStorage.getItem(VIEW_KEY) === 'list' ? 'list' : 'shelf'; } catch (_) { viewMode = 'shelf'; }
+  applyViewMode();
   if (token) {
     $('authPanel').hidden = true;   // 先藏起来避免闪，loadAll 失败会重新显示
     $('tokenInput').value = token;

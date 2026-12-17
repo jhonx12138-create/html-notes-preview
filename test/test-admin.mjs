@@ -32,8 +32,10 @@
  *   ㉗ BUG-7 回归：提交中点「断开」被拦下（busy 保护），数据不丢
  *   ㉘ 分类管理：改名 / 合并 / 校验 / 取消 / Esc / 断开清理
  *   ㉙ 上传自动提取回顾观点 + loading 状态 + 手写观点保护 + 首次创建 highlights.json
- *   ㉚ 书架视图（v1.5）：书目按分类上架成竖排彩色书脊 + 木质搁板（不是表格行）；
- *      书脊宽高错落、悬停抽出并露出编辑/删除、工具栏全选联动、收起书架、移动 390 适配
+ *   ㉚ 书架 / 列表双视图切换（v1.6）：默认书架（展示为主：竖排书脊，无勾选/操作条，
+ *      点书脊→预览→编辑做基础修改）；工具栏切换列表（编辑为主：表格行、行内编辑、
+ *      悬停可点操作、勾选批量整理、全选联动）；偏好写入 localStorage 并在重开后保持；
+ *      书架 9 层搁板对齐、书脊错落、桌面与移动 390 不横向溢出
  *
  * mock 升级为「虚拟仓库」：一份 files: Map<path, text>，blob / tree / commit 走
  * Git Data API 时把 tree entries 真正落到虚拟仓库，notes.json 与 notes/ 目录清单
@@ -508,12 +510,18 @@ async function auditSnap(page) {
 async function openPage(browser, mock, viewport, opts) {
   const page = await browser.newPage();
   await page.setViewport(viewport || { width: 1440, height: 900, deviceScaleFactor: 1 });
+  const keepView = !!(opts && opts.keepView);
   if (opts && opts.token) {
     /* 带 token 启动（模拟「上次已授权」的冷启动） */
-    await page.evaluateOnNewDocument((t) => { try { localStorage.setItem('shuge-admin-token', t); } catch (_) { } }, opts.token);
+    await page.evaluateOnNewDocument((t, kv) => {
+      try { localStorage.setItem('shuge-admin-token', t); if (!kv) localStorage.removeItem('shuge-admin-view'); } catch (_) { }
+    }, opts.token, keepView);
   } else {
-    /* localStorage 是同源的：别的页面里存过令牌会影响这个页面的启动状态，先清掉 */
-    await page.evaluateOnNewDocument(() => { try { localStorage.removeItem('shuge-admin-token'); } catch (_) { } });
+    /* localStorage 是同源的：别的页面里存过令牌会影响这个页面的启动状态，先清掉；
+       展示方式偏好（shuge-admin-view）一并复位为默认书架，除非显式 keepView */
+    await page.evaluateOnNewDocument((kv) => {
+      try { localStorage.removeItem('shuge-admin-token'); if (!kv) localStorage.removeItem('shuge-admin-view'); } catch (_) { }
+    }, keepView);
   }
   const errs = { console: [], pageerr: [], failed: [], sandboxBlocked: 0, expected404: 0, injected5xx: 0 };
   page.on('console', m => {
@@ -930,7 +938,9 @@ async function main() {
   ok('⑦ 保存后列表行显示新书名', await page.evaluate((id) => document.querySelector(`#tbl tr.note-row[data-id="${id}"] td.title .t`).textContent === '后台回归测试书名', targetId));
   ok('⑦ 保存后编辑表单已收起', await page.evaluate(() => !document.getElementById('e-title')));
 
-  /* ---------- ⑧ 全选 + 批量改分类 ---------- */
+  /* ---------- ⑧ 全选 + 批量改分类（批量整理在列表视图里做） ---------- */
+  await page.evaluate(() => document.querySelector('#viewSwitch button[data-view="list"]').click());
+  await sleep(320);
   await page.evaluate(() => document.getElementById('checkAll').click());
   await sleep(120);
   s = await snapshot(page);
@@ -2531,7 +2541,7 @@ async function main() {
     await pageE2.close();
   }
 
-  /* ---------- ㉚ 书架视图（v1.5：书目按分类上架，竖排彩色书脊，不是表格行） ---------- */
+  /* ---------- ㉚ 书架 / 列表双视图（v1.6：书架展示为主，列表编辑为主） ---------- */
   {
     const mockS = makeMock();
     const pS = await openPage(browser, mockS);
@@ -2539,8 +2549,10 @@ async function main() {
     await pageS.goto(BASE, { waitUntil: 'domcontentloaded' });
     await sleep(200);
     await connect(pageS);
-    await sleep(200);
+    await sleep(240);
+
     const shelf = await pageS.evaluate(() => {
+      const tbl = document.getElementById('tbl');
       const groups = Array.from(document.querySelectorAll('#tbl tbody.group'));
       const rows = Array.from(document.querySelectorAll('#tbl tr.note-row'));
       const css = el => getComputedStyle(el);
@@ -2548,45 +2560,45 @@ async function main() {
       const books = rows.map(r => {
         const t = r.querySelector('td.title button.t');
         const rr = rect(r);
-        return {
-          cat: r.getAttribute('data-cat'),
-          w: Math.round(rr.width), h: Math.round(rr.height),
-          wm: t ? css(t).writingMode : '',
-          bg: css(r).backgroundColor,
-          color: css(r).color
-        };
+        return { cat: r.getAttribute('data-cat'), w: Math.round(rr.width), h: Math.round(rr.height), wm: t ? css(t).writingMode : '', bg: css(r).backgroundColor };
       });
       const shelves = groups.map(g => {
         const gb = Array.from(g.querySelectorAll('tr.note-row')).map(rect);
         const plank = g.querySelector('tr.shelf-plank');
         const pr = plank ? rect(plank) : null;
-        return {
-          cat: g.getAttribute('data-cat'),
-          books: gb.length,
-          hasPlank: !!plank,
-          plankH: pr ? Math.round(pr.height) : 0,
-          plankTop: pr ? Math.round(pr.top) : null,
-          maxBookBottom: gb.length ? Math.round(Math.max(...gb.map(b => b.bottom))) : null
-        };
+        return { cat: g.getAttribute('data-cat'), books: gb.length, hasPlank: !!plank, plankH: pr ? Math.round(pr.height) : 0, plankTop: pr ? Math.round(pr.top) : null, maxBookBottom: gb.length ? Math.round(Math.max(...gb.map(b => b.bottom))) : null };
       });
+      const first = rows[0];
+      const swb = document.querySelector('#viewSwitch button[data-view="shelf"]');
+      const lwb = document.querySelector('#viewSwitch button[data-view="list"]');
       return {
-        tab: document.getElementById('tbl') ? document.getElementById('tbl').tagName : '',
+        cls: tbl.className,
+        listCardView: document.getElementById('listCard').getAttribute('data-view'),
+        switchShelf: swb ? swb.getAttribute('aria-pressed') : null,
+        switchList: lwb ? lwb.getAttribute('aria-pressed') : null,
         theadHidden: (() => { const th = document.querySelector('#tbl thead'); return !th || css(th).display === 'none'; })(),
-        groups: groups.length,
-        shelves,
-        books: rows.length,
+        groups: groups.length, shelves, books: rows.length,
         widths: Array.from(new Set(books.map(b => b.w))).sort((a, b) => a - b),
         heights: Array.from(new Set(books.map(b => b.h))).sort((a, b) => a - b),
         wm: Array.from(new Set(books.map(b => b.wm))),
         colors: Array.from(new Set(books.map(b => b.bg))),
         transparentBg: books.filter(b => !b.bg || b.bg === 'rgba(0, 0, 0, 0)' || b.bg === 'transparent').length,
         pickAllHidden: document.getElementById('pickAllWrap').hidden,
+        chkDisp: css(first.querySelector('td.chk')).display,
+        opsDisp: css(first.querySelector('td.ops')).display,
+        tip: document.getElementById('listTip').textContent,
+        stored: localStorage.getItem('shuge-admin-view'),
         sw: document.documentElement.scrollWidth, iw: window.innerWidth
       };
     });
-    ok('㉚ 书架视图：thead 隐藏、' + exp.catCount + ' 层分类书架、' + TOTAL0 + ' 本书全部渲染成书脊',
-      shelf.theadHidden && shelf.groups === exp.catCount && shelf.books === TOTAL0 && shelf.pickAllHidden === false,
-      JSON.stringify({ theadHidden: shelf.theadHidden, groups: shelf.groups, books: shelf.books }));
+    ok('㉚ 默认是书架视图：.view-shelf、切换器「书架」按下，thead 隐藏、' + exp.catCount + ' 层分类书架、' + TOTAL0 + ' 本书脊',
+      shelf.cls === 'view-shelf' && shelf.listCardView === 'shelf' && shelf.switchShelf === 'true' && shelf.switchList === 'false'
+      && shelf.theadHidden && shelf.groups === exp.catCount && shelf.books === TOTAL0
+      && shelf.pickAllHidden === true && shelf.stored === null,
+      JSON.stringify({ cls: shelf.cls, sw: shelf.switchShelf, theadHidden: shelf.theadHidden, groups: shelf.groups, books: shelf.books, pickAllHidden: shelf.pickAllHidden, stored: shelf.stored }));
+    ok('㉚ 书架展示为主：书脊没有勾选框 / 行内操作条（display:none），提示文案说明点书脊翻阅',
+      shelf.chkDisp === 'none' && shelf.opsDisp === 'none' && /点书脊翻阅/.test(shelf.tip) && /基础修改/.test(shelf.tip),
+      JSON.stringify({ chkDisp: shelf.chkDisp, opsDisp: shelf.opsDisp, tip: shelf.tip }));
     ok('㉚ 每本书是竖排书脊：writing-mode=vertical-rl、分类配色（' + exp.catCount + ' 色）、无透明书脊',
       shelf.wm.length === 1 && shelf.wm[0] === 'vertical-rl' && shelf.colors.length === exp.catCount && shelf.transparentBg === 0,
       JSON.stringify({ wm: shelf.wm, colors: shelf.colors.length, transparent: shelf.transparentBg }));
@@ -2598,39 +2610,152 @@ async function main() {
       && shelf.shelves.every(s => s.hasPlank && Math.abs(s.plankTop - s.maxBookBottom) <= 2 && s.plankH >= 10 && s.plankH <= 16),
       JSON.stringify(shelf.shelves.slice(0, 3)));
     ok('㉚ 桌面 1440：书架无横向溢出', shelf.sw <= shelf.iw, JSON.stringify({ sw: shelf.sw, iw: shelf.iw }));
+    await pageS.evaluate(() => { const el = document.querySelector('.list-card'); if (el) window.scrollTo(0, el.getBoundingClientRect().top + window.scrollY - 72); });
+    await sleep(160);
+    await pageS.screenshot({ path: path.join(SHOTS, 'admin-v16-shelf-desktop.png') });
 
-    /* 悬停抽出 + 操作条显形 */
+    /* 悬停书脊只是抽出提示，不冒出操作按钮 */
     const b2 = await pageS.$('#tbl tr.note-row[data-id="2"]');
     await b2.hover();
-    await sleep(260);
+    await sleep(240);
     const hovS = await pageS.evaluate(() => {
       const row = document.querySelector('#tbl tr.note-row[data-id="2"]');
       const ops = row.querySelector('td.ops');
-      const btn = row.querySelector('button[data-act="edit"]');
       const cs = getComputedStyle(row);
-      const m = cs.transform.match(/matrix\(([^)]+)\)/);
-      const ty = m ? Number(m[1].split(',')[5]) : 0;
-      const br = btn.getBoundingClientRect();
-      const hit = document.elementFromPoint(br.left + br.width / 2, br.top + br.height / 2);
-      const hitBtn = hit && hit.closest ? hit.closest('button[data-act]') : null;
+      return { transform: cs.transform, opsDisplay: getComputedStyle(ops).display, cursor: cs.cursor };
+    });
+    ok('㉚ 悬停书脊：整本向上抽出（transform 生效、可点手势），仍不显示行内操作条',
+      /matrix/.test(hovS.transform) && hovS.opsDisplay === 'none' && hovS.cursor === 'pointer', JSON.stringify(hovS));
+    await pageS.mouse.move(4, 4);
+    await sleep(180);
+
+    /* 点书脊（不是标题按钮本身）→ 打开预览；预览里点「编辑」→ 书架下方摊开编辑台 */
+    const spineClick = await pageS.evaluate(async () => {
+      const row = document.querySelector('#tbl tr.note-row[data-id="2"]');
+      const r = row.getBoundingClientRect();
+      const el = document.elementFromPoint(r.left + r.width / 2, r.top + 10);
+      if (el) el.click();
+      await new Promise(x => setTimeout(x, 450));
+      return { hit: el ? el.tagName + '.' + el.className : '', open: document.getElementById('viewer').classList.contains('open'), title: document.getElementById('viewerTitle').textContent };
+    });
+    const vOpenS = await waitUntil(() => pageS.evaluate(() => document.getElementById('viewer').classList.contains('open') && document.getElementById('viewerLoading').hidden), 8000);
+    ok('㉚ 书架里点书脊任意位置都能打开正文预览（翻阅）',
+      spineClick.hit === 'TD.title' && spineClick.open === true && spineClick.title === 'AI agent 运行流程图' && vOpenS === true,
+      JSON.stringify(spineClick));
+    await sleep(360);
+    await pageS.screenshot({ path: path.join(SHOTS, 'admin-v16-shelf-viewer.png') });
+    await pageS.click('#viewerEdit');
+    await sleep(420);
+    const shEdit = await pageS.evaluate(() => {
+      const e = document.querySelector('#tbl.view-shelf tr.editor');
+      const box = e ? e.querySelector('.editor-box') : null;
+      const r = e ? e.getBoundingClientRect() : null;
+      return { viewerOpen: document.getElementById('viewer').classList.contains('open'), hasEditor: !!e, editorH: r ? Math.round(r.height) : 0, boxH: box ? Math.round(box.getBoundingClientRect().height) : 0, focus: document.activeElement && document.activeElement.id, eTitle: (document.getElementById('e-title') || {}).value, hasSave: !!document.querySelector('#tbl.view-shelf button[data-act="save"]') };
+    });
+    ok('㉚ 预览里点「编辑」：预览关闭、书架下方摊开编辑台并聚焦书名（可做基础修改）',
+      shEdit.viewerOpen === false && shEdit.hasEditor === true && shEdit.focus === 'e-title' && shEdit.eTitle === 'AI agent 运行流程图' && shEdit.hasSave === true && shEdit.boxH > 60 && shEdit.boxH < 190,
+      JSON.stringify(shEdit));
+    await pageS.evaluate(() => { const el = document.querySelector('#tbl.view-shelf tr.editor'); if (el) el.scrollIntoView({ block: 'center' }); });
+    await sleep(240);
+    await pageS.screenshot({ path: path.join(SHOTS, 'admin-v16-shelf-editor.png') });
+    await pageS.click('#tbl.view-shelf button[data-act="cancel"]');
+    await sleep(240);
+    ok('㉚ 书架编辑台点「取消」收起', await pageS.evaluate(() => !document.querySelector('#tbl tr.editor')));
+
+    /* 切到列表视图（编辑为主） */
+    await pageS.evaluate(() => { const el = document.querySelector('.list-card'); if (el) window.scrollTo(0, el.getBoundingClientRect().top + window.scrollY - 72); });
+    await sleep(120);
+    await pageS.evaluate(() => document.querySelector('#viewSwitch button[data-view="list"]').click());
+    await sleep(360);
+    const list = await pageS.evaluate(() => {
+      const tbl = document.getElementById('tbl');
+      const thead = document.querySelector('#tbl thead');
+      const row = document.querySelector('#tbl tr.note-row');
+      const tdTitle = row.querySelector('td.title');
+      const rowCs = getComputedStyle(row);
+      const ops = row.querySelector('td.ops');
+      const chk = row.querySelector('td.chk');
+      const btn = row.querySelector('button.t');
+      const swb = document.querySelector('#viewSwitch button[data-view="shelf"]');
+      const lwb = document.querySelector('#viewSwitch button[data-view="list"]');
       return {
-        transform: cs.transform,
-        ty: ty,
-        opsOpacity: getComputedStyle(ops).opacity,
-        hitAct: hitBtn ? hitBtn.getAttribute('data-act') : null
+        cls: tbl.className, listCardView: document.getElementById('listCard').getAttribute('data-view'),
+        switchShelf: swb ? swb.getAttribute('aria-pressed') : null, switchList: lwb ? lwb.getAttribute('aria-pressed') : null,
+        theadDisp: thead ? getComputedStyle(thead).display : null,
+        rowDisp: rowCs.display, tdDisp: getComputedStyle(tdTitle).display,
+        opsDisp: getComputedStyle(ops).display, opsOpacity: getComputedStyle(ops).opacity,
+        chkDisp: getComputedStyle(chk).display,
+        btnWm: getComputedStyle(btn).writingMode, btnBorder: getComputedStyle(btn).borderTopWidth,
+        pickAllHidden: document.getElementById('pickAllWrap').hidden,
+        planks: document.querySelectorAll('#tbl tr.shelf-plank').length,
+        rows: document.querySelectorAll('#tbl tr.note-row').length,
+        tip: document.getElementById('listTip').textContent,
+        stored: localStorage.getItem('shuge-admin-view'),
+        sw: document.documentElement.scrollWidth, iw: window.innerWidth
       };
     });
-    ok('㉚ 悬停书脊：整本向上抽出 8px、底部露出可点的「编辑/删除」',
-      /matrix/.test(hovS.transform) && hovS.ty <= -6 && hovS.opsOpacity === '1' && hovS.hitAct === 'edit',
-      JSON.stringify(hovS));
-    await pageS.mouse.move(4, 4);
-    await sleep(220);
-    const unhov = await pageS.evaluate(() => getComputedStyle(document.querySelector('#tbl tr.note-row[data-id="2"]')).transform);
-    ok('㉚ 鼠标移开：书脊落回书架、操作条隐藏', unhov === 'none' || /matrix\(1, 0, 0, 1, 0, 0\)/.test(unhov), unhov);
-
-    /* 工具栏「全选」可用，与批量栏 / picked 状态联动 */
-    await pageS.evaluate(() => document.getElementById('pickAll').click());
+    ok('㉚ 切到列表视图：.view-list、切换器「列表」按下，恢复表头与表格行（thead 显示、tr=table-row、td=table-cell）',
+      list.cls === 'view-list' && list.listCardView === 'list' && list.switchShelf === 'false' && list.switchList === 'true'
+      && list.theadDisp === 'table-header-group' && list.rowDisp === 'table-row' && list.tdDisp === 'table-cell'
+      && list.rows === TOTAL0 && list.planks === 0 && list.btnWm === 'horizontal-tb' && list.btnBorder === '0px',
+      JSON.stringify({ cls: list.cls, thead: list.theadDisp, row: list.rowDisp, td: list.tdDisp, rows: list.rows, planks: list.planks, wm: list.btnWm, border: list.btnBorder }));
+    ok('㉚ 列表编辑为主：勾选框 / 操作条 / 工具栏全选都可见，提示文案说明批量整理',
+      list.chkDisp === 'table-cell' && list.opsDisp === 'table-cell' && list.opsOpacity === '1' && list.pickAllHidden === false
+      && /批量整理/.test(list.tip) && list.stored === 'list',
+      JSON.stringify({ chk: list.chkDisp, ops: list.opsDisp + '/' + list.opsOpacity, pickAllHidden: list.pickAllHidden, tip: list.tip, stored: list.stored }));
+    ok('㉚ 列表视图桌面 1440 无横向溢出', list.sw <= list.iw, JSON.stringify({ sw: list.sw, iw: list.iw }));
     await sleep(160);
+    await pageS.screenshot({ path: path.join(SHOTS, 'admin-v16-list-desktop.png') });
+
+    /* 列表：悬停行操作按钮真实可点（elementFromPoint 命中） */
+    const b2L = await pageS.$('#tbl tr.note-row[data-id="2"]');
+    await b2L.hover();
+    await sleep(220);
+    const hitL = await pageS.evaluate(() => {
+      const row = document.querySelector('#tbl tr.note-row[data-id="2"]');
+      const btn = row.querySelector('button[data-act="edit"]');
+      const r = btn.getBoundingClientRect();
+      const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+      const hb = hit && hit.closest ? hit.closest('button[data-act]') : null;
+      return { w: Math.round(r.width), h: Math.round(r.height), act: hb ? hb.getAttribute('data-act') : null };
+    });
+    ok('㉚ 列表视图：行上的「编辑」按钮真实可点（无需悬停显形）', hitL.w > 20 && hitL.h > 16 && hitL.act === 'edit', JSON.stringify(hitL));
+    await pageS.click('#tbl tr.note-row[data-id="2"] button[data-act="edit"]');
+    await sleep(320);
+    const listEdit = await pageS.evaluate(() => {
+      const e = document.querySelector('#tbl.view-list tr.editor');
+      const td = e ? e.querySelector('td') : null;
+      const box = e ? e.querySelector('.editor-box') : null;
+      const r = e ? e.getBoundingClientRect() : null;
+      return { hasEditor: !!e, rowDisp: e ? getComputedStyle(e).display : null, tdDisp: td ? getComputedStyle(td).display : null, h: r ? Math.round(r.height) : 0, boxH: box ? Math.round(box.getBoundingClientRect().height) : 0, hasSave: !!document.querySelector('#tbl.view-list button[data-act="save"]') };
+    });
+    ok('㉚ 列表视图行内编辑：编辑台作为表格行展开（table-row / table-cell），高度正常可直接保存',
+      listEdit.hasEditor && listEdit.rowDisp === 'table-row' && listEdit.tdDisp === 'table-cell' && listEdit.hasSave && listEdit.h >= 80 && listEdit.h <= 220,
+      JSON.stringify(listEdit));
+    await pageS.evaluate(() => { const el = document.querySelector('#tbl.view-list tr.editor'); if (el) el.scrollIntoView({ block: 'center' }); });
+    await sleep(220);
+    await pageS.screenshot({ path: path.join(SHOTS, 'admin-v16-list-editor.png') });
+    await pageS.click('#tbl.view-list button[data-act="cancel"]');
+    await sleep(220);
+
+    /* 列表：勾选 → 批量栏；全选 ↔ 取消 */
+    await pageS.evaluate(() => { const cb = document.querySelector('#tbl tr.note-row[data-id="2"] .rowcheck'); cb.click(); });
+    await sleep(200);
+    const pick1 = await pageS.evaluate(() => ({
+      checked: document.querySelector('#tbl tr.note-row[data-id="2"] .rowcheck').checked,
+      picked: document.querySelector('#tbl tr.note-row[data-id="2"]').classList.contains('picked'),
+      bulkShow: document.getElementById('bulkbar').classList.contains('show'),
+      bulkCount: document.getElementById('bulkCount').textContent,
+      pickAll: document.getElementById('pickAll').checked,
+      pickAllInd: document.getElementById('pickAll').indeterminate
+    }));
+    ok('㉚ 列表视图勾选一本：行标 picked、批量栏出现「已选 1 本」、工具栏全选呈半选',
+      pick1.checked && pick1.picked && pick1.bulkShow && pick1.bulkCount === '已选 1 本' && pick1.pickAll === false && pick1.pickAllInd === true,
+      JSON.stringify(pick1));
+    await pageS.evaluate(() => document.querySelector('#tbl tr.note-row[data-id="2"] .rowcheck').click());
+    await sleep(160);
+    await pageS.evaluate(() => document.getElementById('pickAll').click());
+    await sleep(200);
     const selAll = await pageS.evaluate(() => ({
       picked: document.querySelectorAll('#tbl tr.note-row.picked').length,
       bulkShow: document.getElementById('bulkbar').classList.contains('show'),
@@ -2638,78 +2763,136 @@ async function main() {
       pickAll: document.getElementById('pickAll').checked,
       checkAll: document.getElementById('checkAll') ? document.getElementById('checkAll').checked : null
     }));
-    ok('㉚ 工具栏点「全选」→ ' + TOTAL0 + ' 本书全勾（书脊抽出 + 批量栏出现），#checkAll 同步',
-      selAll.picked === TOTAL0 && selAll.bulkShow === true && selAll.bulkCount === '已选 ' + TOTAL0 + ' 本'
-      && selAll.pickAll === true && selAll.checkAll === true, JSON.stringify(selAll));
-    await pageS.evaluate(() => document.getElementById('pickAll').click());
-    await sleep(160);
-    const selNone = await pageS.evaluate(() => ({
-      picked: document.querySelectorAll('#tbl tr.note-row.picked').length,
-      bulkShow: document.getElementById('bulkbar').classList.contains('show'),
-      pickAll: document.getElementById('pickAll').checked
-    }));
-    ok('㉚ 再点「全选」取消：书脊全部落回、批量栏收起', selNone.picked === 0 && selNone.bulkShow === false && selNone.pickAll === false, JSON.stringify(selNone));
+    ok('㉚ 列表视图点「全选」→ ' + TOTAL0 + ' 本全勾（picked + 批量栏），#checkAll 同步',
+      selAll.picked === TOTAL0 && selAll.bulkShow === true && selAll.bulkCount === '已选 ' + TOTAL0 + ' 本' && selAll.pickAll === true && selAll.checkAll === true,
+      JSON.stringify(selAll));
+    await sleep(150);
+    await pageS.screenshot({ path: path.join(SHOTS, 'admin-v16-list-picked.png') });
 
-    /* 收起一层书架：书脊和搁板一并收起 */
+    /* 切回书架：勾选与批量栏收起，书架恢复；偏好保存为 shelf */
+    await pageS.evaluate(() => { window.scrollTo(0, 0); });
+    await sleep(120);
+    await pageS.evaluate(() => document.querySelector('#viewSwitch button[data-view="shelf"]').click());
+    await sleep(360);
+    const back = await pageS.evaluate(() => {
+      const tbl = document.getElementById('tbl');
+      const row = document.querySelector('#tbl tr.note-row');
+      return {
+        cls: tbl.className,
+        rowDisp: getComputedStyle(row).display,
+        wm: getComputedStyle(row.querySelector('button.t')).writingMode,
+        picked: document.querySelectorAll('#tbl tr.note-row.picked').length,
+        chosen: Array.from(document.querySelectorAll('#tbl tr.note-row .rowcheck')).filter(c => c.checked).length,
+        bulkShow: document.getElementById('bulkbar').classList.contains('show'),
+        pickAllHidden: document.getElementById('pickAllWrap').hidden,
+        stored: localStorage.getItem('shuge-admin-view'),
+        planks: document.querySelectorAll('#tbl tr.shelf-plank').length
+      };
+    });
+    ok('㉚ 切回书架：恢复竖排书脊、勾选清空、批量栏收起、全选隐藏，偏好保存为 shelf',
+      back.cls === 'view-shelf' && back.rowDisp === 'flex' && back.wm === 'vertical-rl' && back.picked === 0 && back.chosen === 0
+      && back.bulkShow === false && back.pickAllHidden === true && back.stored === 'shelf' && back.planks === exp.catCount,
+      JSON.stringify(back));
+
+    /* 收起一层书架：连书脊 + 搁板一起收起 */
     await pageS.evaluate(() => document.querySelector('#tbl tbody.group button.group-head').click());
     await sleep(180);
     const colS = await pageS.evaluate(() => {
       const g = document.querySelector('#tbl tbody.group');
-      return {
-        books: g.querySelectorAll('tr.note-row').length,
-        plank: g.querySelectorAll('tr.shelf-plank').length,
-        hint: g.querySelector('.g-hint').textContent,
-        otherBooks: document.querySelectorAll('#tbl tr.note-row').length
-      };
+      return { books: g.querySelectorAll('tr.note-row').length, plank: g.querySelectorAll('tr.shelf-plank').length, hint: g.querySelector('.g-hint').textContent, otherBooks: document.querySelectorAll('#tbl tr.note-row').length };
     });
-    ok('㉚ 点分组标题收起一层书架：该层书脊与搁板隐藏，其它层照常上架',
-      colS.books === 0 && colS.plank === 0 && colS.hint === '展开' && colS.otherBooks < TOTAL0 && colS.otherBooks > 0,
-      JSON.stringify(colS));
+    ok('㉚ 书架点分组标题收起一层：该层书脊与搁板一起下架，其它层照常',
+      colS.books === 0 && colS.plank === 0 && colS.hint === '展开' && colS.otherBooks < TOTAL0 && colS.otherBooks > 0, JSON.stringify(colS));
     await pageS.evaluate(() => document.querySelector('#tbl tbody.group button.group-head').click());
     await sleep(180);
 
-    /* 移动 390：书脊缩窄排满一屏不横向滚动，操作条常显
-       注：切 isMobile 会让 Chrome 重载页面（本地令牌自动重连），先等书架重新渲染 */
+    /* 偏好持久化：localStorage 记 list，新开页（keepView: true）直接以列表视图启动 */
+    await pageS.evaluate(() => document.querySelector('#viewSwitch button[data-view="list"]').click());
+    await sleep(280);
+    const pP = await openPage(browser, mockS, null, { keepView: true, token: 'github_pat_mock_token_for_test' });
+    await pP.page.goto(BASE, { waitUntil: 'domcontentloaded' });
+    await waitUntil(() => pP.page.evaluate(() => document.querySelectorAll('#tbl tr.note-row').length === TOTAL0), 8000);
+    await sleep(220);
+    const persisted = await pP.page.evaluate(() => ({
+      stored: localStorage.getItem('shuge-admin-view'),
+      cls: document.getElementById('tbl').className,
+      rowDisp: getComputedStyle(document.querySelector('#tbl tr.note-row')).display,
+      listPressed: document.querySelector('#viewSwitch button[data-view="list"]').getAttribute('aria-pressed')
+    }));
+    await pP.page.close();
+    ok('㉚ 展示方式偏好持久化：选列表后重新打开后台直接是列表视图（localStorage shuge-admin-view=list）',
+      persisted.stored === 'list' && persisted.cls === 'view-list' && persisted.rowDisp === 'table-row' && persisted.listPressed === 'true',
+      JSON.stringify(persisted));
+
+    /* 移动 390：书架书脊 48 宽不横向滚动；切列表也一屏放下（隐藏作者/日期列） */
     const navS = pageS.waitForNavigation({ waitUntil: 'domcontentloaded', timeout: 2000 }).catch(() => null);
     await pageS.setViewport({ width: 390, height: 844, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
     await navS;
     await sleep(300);
-    // isMobile 切换会重载页面；本页 openPage 默认清掉 localStorage 令牌 → 重载后要重新连接
     const needRecon = await pageS.evaluate(() => document.getElementById('listPanel').hidden
       || document.querySelectorAll('#tbl tr.note-row').length === 0);
     if (needRecon) await connect(pageS);
+    await waitUntil(() => pageS.evaluate(() => document.querySelectorAll('#tbl tr.note-row').length === TOTAL0), 8000);
+    await sleep(160);
+    // 重载后 evaluateOnNewDocument 复位偏好 → 默认书架；若不在书架则点回书架
+    await pageS.evaluate(() => { document.querySelector('#viewSwitch button[data-view="shelf"]').click(); });
+    await sleep(360);
     await waitUntil(() => pageS.evaluate(() => {
       const r = document.querySelector('#tbl tr.note-row');
-      return !!r && Math.round(r.getBoundingClientRect().width) === 48
-        && document.querySelectorAll('#tbl tr.note-row').length === TOTAL0;
-    }), 8000);
-    await sleep(200);
+      return !!r && Math.round(r.getBoundingClientRect().width) === 48;
+    }), 6000);
+    await sleep(180);
     const mobS = await pageS.evaluate(() => {
       const rows = Array.from(document.querySelectorAll('#tbl tr.note-row'));
       const first = rows[0];
-      const ops = first.querySelector('td.ops');
       const tw = document.querySelector('.tablewrap');
       const plank = document.querySelector('#tbl tr.shelf-plank');
       const pr = plank ? plank.getBoundingClientRect() : null;
       return {
         sw: document.documentElement.scrollWidth, iw: window.innerWidth,
         twSw: tw.scrollWidth, twCw: tw.clientWidth,
-        bookW: Math.round(first.getBoundingClientRect().width),
-        bookH: Math.round(first.getBoundingClientRect().height),
-        opsOpacity: getComputedStyle(ops).opacity,
-        plankRight: pr ? Math.round(pr.right) : null,
-        plankLeft: pr ? Math.round(pr.left) : null,
+        bookW: Math.round(first.getBoundingClientRect().width), bookH: Math.round(first.getBoundingClientRect().height),
+        opsDisp: getComputedStyle(first.querySelector('td.ops')).display,
+        chkDisp: getComputedStyle(first.querySelector('td.chk')).display,
+        plankLeft: pr ? Math.round(pr.left) : null, plankRight: pr ? Math.round(pr.right) : null,
         books: rows.length
       };
     });
-    ok('㉚ 移动 390：书脊缩窄为 48 宽、排满不横向滚动，操作条常显（无 hover 也能编辑/删除）',
-      mobS.sw <= mobS.iw && mobS.twSw <= mobS.twCw + 1 && mobS.books === TOTAL0
-      && mobS.bookW === 48 && mobS.bookH === 142 && mobS.opsOpacity === '1'
-      && mobS.plankLeft >= 0 && mobS.plankRight <= mobS.iw,
+    ok('㉚ 移动 390 书架：书脊缩为 48 宽、排满不横向滚动、不显示勾选/操作条，搁板不出屏',
+      mobS.sw <= mobS.iw && mobS.twSw <= mobS.twCw + 1 && mobS.books === TOTAL0 && mobS.bookW === 48 && mobS.bookH === 142
+      && mobS.opsDisp === 'none' && mobS.chkDisp === 'none' && mobS.plankLeft >= 0 && mobS.plankRight <= mobS.iw,
       JSON.stringify(mobS));
-    await pageS.screenshot({ path: path.join(SHOTS, 'admin-v15-shelf-mobile.png'), fullPage: false });
-    ok('㉚ 书架视图页面无 console error / pageerror',
+    await pageS.evaluate(() => { const el = document.querySelector('.list-card'); if (el) window.scrollTo(0, el.getBoundingClientRect().top + window.scrollY - 60); });
+    await sleep(200);
+    await pageS.screenshot({ path: path.join(SHOTS, 'admin-v16-shelf-mobile.png') });
+
+    await pageS.evaluate(() => document.querySelector('#viewSwitch button[data-view="list"]').click());
+    await sleep(360);
+    const mobL = await pageS.evaluate(() => {
+      const row = document.querySelector('#tbl tr.note-row');
+      const tw = document.querySelector('.tablewrap');
+      const cs = getComputedStyle(row);
+      return {
+        sw: document.documentElement.scrollWidth, iw: window.innerWidth,
+        twSw: tw.scrollWidth, twCw: tw.clientWidth,
+        rowW: Math.round(row.getBoundingClientRect().width),
+        rowDisp: cs.display,
+        authorDisp: getComputedStyle(row.querySelector('td.author')).display,
+        dateDisp: getComputedStyle(row.querySelector('td.date-cell')).display,
+        opsDisp: getComputedStyle(row.querySelector('td.ops')).display,
+        planks: document.querySelectorAll('#tbl tr.shelf-plank').length
+      };
+    });
+    ok('㉚ 移动 390 列表：隐藏作者/日期列后一行放得下（无横向滚动），编辑/删除仍可见',
+      mobL.sw <= mobL.iw && mobL.twSw <= mobL.twCw + 1 && mobL.rowDisp === 'table-row' && mobL.authorDisp === 'none'
+      && mobL.dateDisp === 'none' && mobL.opsDisp === 'table-cell' && mobL.planks === 0 && mobL.rowW <= mobL.iw,
+      JSON.stringify(mobL));
+    await pageS.evaluate(() => { const el = document.querySelector('.list-card'); if (el) window.scrollTo(0, el.getBoundingClientRect().top + window.scrollY - 60); });
+    await sleep(200);
+    await pageS.screenshot({ path: path.join(SHOTS, 'admin-v16-list-mobile.png') });
+    ok('㉚ 双视图桌面 / 移动全程无 console error / pageerror / api 失败',
       pS.errs.console.length === 0 && pS.errs.pageerr.length === 0 && pS.errs.failed.length === 0, JSON.stringify(pS.errs));
+    await pageS.evaluate(() => { try { localStorage.setItem('shuge-admin-view', 'shelf'); } catch (_) { } });
     await pageS.close();
   }
 
